@@ -7,10 +7,22 @@ from typing import Annotated
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.context.registry import build_context_source_registry
+from app.core.config import get_settings
+from app.db.job_context import SqlAlchemyJobContextStore
+from app.db.ledger import SqlAlchemyEvidenceLedgerStore
 from app.db.lifecycle import SqlAlchemyScanLifecycleStore
+from app.db.reports import SqlAlchemyReportStore
 from app.db.repositories import SqlAlchemyScanRepository
 from app.db.session import async_session_factory, engine, get_db_session
+from app.integrations.github import GitHubGateway
+from app.services.context_import import ContextImportService
+from app.services.context_preview import ResumePreviewStore
+from app.services.evidence_ledger import EvidenceLedgerService
+from app.services.job_service import JobService
 from app.services.readiness import DatabaseReadinessService
+from app.services.redaction import redact_text
+from app.services.report_service import ReportService
 from app.services.scan_coordinator import ScanCoordinator
 from app.services.scan_service import ScanService
 
@@ -21,9 +33,30 @@ def get_scan_service(session: DbSession) -> ScanService:
     return ScanService(SqlAlchemyScanRepository(session))
 
 
+def get_job_service(session: DbSession) -> JobService:
+    return JobService(SqlAlchemyJobContextStore(session))
+
+
+def get_report_service(session: DbSession) -> ReportService:
+    return ReportService(SqlAlchemyReportStore(session))
+
+
 _readiness_service = DatabaseReadinessService(engine)
 _scan_lifecycle = SqlAlchemyScanLifecycleStore(async_session_factory)
-_scan_coordinator = ScanCoordinator(_scan_lifecycle)
+_evidence_ledger = EvidenceLedgerService(
+    SqlAlchemyEvidenceLedgerStore(async_session_factory)
+)
+_scan_coordinator = ScanCoordinator(
+    _scan_lifecycle,
+    ledger=_evidence_ledger,
+    github=GitHubGateway(),
+)
+_settings = get_settings()
+_context_source_registry = build_context_source_registry(
+    enabled=_settings.mcp_context_imports_enabled,
+    sources_json=_settings.mcp_context_sources_json,
+)
+_resume_previews = ResumePreviewStore()
 
 
 def get_readiness_service() -> DatabaseReadinessService:
@@ -32,3 +65,15 @@ def get_readiness_service() -> DatabaseReadinessService:
 
 def get_scan_coordinator() -> ScanCoordinator:
     return _scan_coordinator
+
+
+def get_context_import_service(session: DbSession) -> ContextImportService:
+    store = SqlAlchemyJobContextStore(session)
+    return ContextImportService(
+        enabled=_settings.mcp_context_imports_enabled,
+        registry=_context_source_registry,
+        previews=_resume_previews,
+        job_service=JobService(store),
+        store=store,
+        redact=redact_text,
+    )

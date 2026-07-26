@@ -34,19 +34,10 @@ def utc_now() -> datetime:
 
 
 class Repository(Base):
-    """Last-observed identity and display metadata for a GitHub repository."""
+    """Provider-stable repository or provisional name alias awaiting resolution."""
 
     __tablename__ = "repositories"
     __table_args__ = (
-        UniqueConstraint(
-            "provider",
-            "normalized_owner",
-            "normalized_name",
-            name="uq_repositories_normalized_identity",
-        ),
-        UniqueConstraint(
-            "provider", "canonical_url", name="uq_repositories_provider_canonical_url"
-        ),
         CheckConstraint("provider = 'github'", name="provider_github"),
         CheckConstraint(
             "normalized_owner = lower(normalized_owner) AND char_length(normalized_owner) > 0",
@@ -66,6 +57,21 @@ class Repository(Base):
             "provider_repository_id",
             unique=True,
             postgresql_where=text("provider_repository_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_repositories_unresolved_normalized_identity",
+            "provider",
+            "normalized_owner",
+            "normalized_name",
+            unique=True,
+            postgresql_where=text("provider_repository_id IS NULL"),
+        ),
+        Index(
+            "uq_repositories_unresolved_canonical_url",
+            "provider",
+            "canonical_url",
+            unique=True,
+            postgresql_where=text("provider_repository_id IS NULL"),
         ),
     )
 

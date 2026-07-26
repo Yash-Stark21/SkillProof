@@ -11,7 +11,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from app.core.config import get_settings
-from app.db import models
+from app.db import context_models, models, report_models
 from app.db.base import Base
 
 config = context.config
@@ -20,7 +20,7 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 target_metadata = Base.metadata
-_MODELS_IMPORTED_FOR_METADATA = models
+_MODELS_IMPORTED_FOR_METADATA = (models, context_models, report_models)
 
 
 def database_url() -> str:

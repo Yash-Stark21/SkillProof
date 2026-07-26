@@ -25,7 +25,7 @@ tags: [skillproof, architecture, adr, frontend, vue]
 
 ADR-001 established the durable architectural boundary: a static single-page client communicates with the FastAPI modular monolith only through the versioned `/api/v1` contract. Before product UI implementation began, the project owner selected Vue and plain JavaScript instead of React and TypeScript for SkillProof's own browser client.
 
-This decision changes the client technology, not the evidence-detector scope. React and TypeScript remain supported repository skills and remain in the frozen golden corpus.
+This decision changes the client technology, not the accepted job taxonomy. React and TypeScript remain taxonomy values and frozen future-detector fixtures, but detector `0.1.0` does not declare them as live capabilities; matching therefore reports their absence as `unverified`.
 
 ## Decision
 

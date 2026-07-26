@@ -24,7 +24,7 @@ tags:
 **Decision:** Proceed to Sprint 1
 
 > [!note] Post-assessment implementation amendment
-> ADR-007 and `D-019` replace the product client's React/TypeScript choice with Vue 3 and plain JavaScript. The feasibility findings and React/TypeScript detector spike remain valid.
+> ADR-007 and `D-019` replace the product client's React/TypeScript choice with Vue 3 and plain JavaScript. The feasibility findings and React/TypeScript detector fixtures remain valid as future-pack inputs; live detector `0.1.0` declares only Python, FastAPI, and Pytest.
 
 ## 1. Assessment boundary
 

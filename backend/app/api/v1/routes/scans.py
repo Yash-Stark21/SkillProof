@@ -8,7 +8,12 @@ from uuid import UUID
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response, status
 
 from app.api.dependencies import get_scan_coordinator, get_scan_service
-from app.schemas.scan import EvidencePageResponse, ScanCreateRequest, ScanResponse
+from app.schemas.scan import (
+    EvidencePageResponse,
+    EvidenceResponse,
+    ScanCreateRequest,
+    ScanResponse,
+)
 from app.services.scan_coordinator import ScanCoordinator
 from app.services.scan_service import ScanService
 
@@ -47,8 +52,11 @@ async def list_scan_evidence(
     scan_id: UUID,
     service: Annotated[ScanService, Depends(get_scan_service)],
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
-    cursor: str | None = None,
-    canonical_skill_id: str | None = None,
+    cursor: Annotated[str | None, Query(max_length=4096)] = None,
+    canonical_skill_id: Annotated[
+        str | None,
+        Query(min_length=1, max_length=128, pattern=r"^[a-z0-9][a-z0-9._-]*$"),
+    ] = None,
     confidence: Annotated[list[Literal["high", "medium", "low"]] | None, Query()] = None,
     claim_eligible: bool | None = None,
 ) -> EvidencePageResponse:
@@ -60,3 +68,12 @@ async def list_scan_evidence(
         confidence=confidence or [],
         claim_eligible=claim_eligible,
     )
+
+
+@router.get("/{scan_id}/evidence/{evidence_id}", response_model=EvidenceResponse)
+async def get_scan_evidence(
+    scan_id: UUID,
+    evidence_id: UUID,
+    service: Annotated[ScanService, Depends(get_scan_service)],
+) -> EvidenceResponse:
+    return await service.get_evidence(scan_id, evidence_id)

@@ -7,7 +7,7 @@ status: active
 phase: project
 owner: solo-developer
 created: 2026-07-15
-updated: 2026-07-15
+updated: 2026-07-26
 tags:
   - skillproof
   - product
@@ -29,7 +29,7 @@ Use this map for product intent, user outcomes, approved scope, and acceptance p
 - [[inception/REQUIREMENTS|MVP Requirements]] — `BR-01..05`, `FR-01..08`, `NFR-01..07`
 - [[inception/TRACEABILITY_MATRIX|Traceability Matrix]] — acceptance-to-story-to-test coverage
 - [[inception/EVIDENCE_CONTRACT|Evidence Contract 0.1]] — what qualifies as proof
-- [[inception/API_CONTRACT#5. Report endpoints|Report API]] — user-visible match, score, and claim behavior
+- [[inception/API_CONTRACT#6. Report endpoints|Report API]] — user-visible match, score, and claim behavior
 
 ## Product risk and feedback
 

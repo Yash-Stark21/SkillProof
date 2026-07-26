@@ -8,6 +8,7 @@ from uuid import UUID
 from app.domain.ledger import CompletedScanLedger
 from app.domain.ports import EvidenceLedgerStore
 from app.domain.scan import EVIDENCE_KINDS, Confidence, FilePurpose
+from app.services.redaction import redact_text
 
 _COMMIT_SHA = re.compile(r"^[0-9a-f]{40}$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -75,6 +76,10 @@ def validate_completed_ledger(ledger: CompletedScanLedger) -> None:
             raise EvidenceContractError("evidence line range is invalid")
         if not evidence.redacted_excerpt:
             raise EvidenceContractError("redacted evidence excerpt cannot be empty")
+        if redact_text(evidence.redacted_excerpt) != evidence.redacted_excerpt:
+            raise EvidenceContractError(
+                "evidence excerpts must be redacted before persistence"
+            )
         key = (
             evidence.file_path,
             evidence.canonical_skill_id,

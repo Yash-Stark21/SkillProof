@@ -8,7 +8,7 @@ status: active
 phase: project
 owner: solo-developer
 created: 2026-07-15
-updated: 2026-07-19
+updated: 2026-07-26
 tags:
   - skillproof
   - navigation
@@ -21,7 +21,7 @@ tags:
 > SkillProof turns public repository implementation evidence into explainable skill matches and career claims. **No evidence, no claim.**
 
 > [!success] Current delivery state
-> Phase 1 inception is complete with a controlled **GO to Sprint 1**. The [[guides/Vue Frontend Walkthrough|Vue 3 plain-JavaScript client]] and [[guides/PostgreSQL Implementation Walkthrough|PostgreSQL evidence-ledger foundation]] now anchor the repository-to-evidence vertical slice.
+> Phase 1 inception is complete with a controlled **GO to Sprint 1**. The [[guides/Vue Frontend Walkthrough|Vue 3 plain-JavaScript client]], [[guides/PostgreSQL Implementation Walkthrough|PostgreSQL evidence ledger]], and [[guides/Codex MCP Setup|local Codex MCP adapter]] anchor the repository-to-evidence workflow.
 
 ## Start here
 
@@ -29,10 +29,11 @@ tags:
 2. Read [[inception/PHASE_1_EXIT_REPORT|Phase 1 Exit Report]] for the go/no-go evidence.
 3. Follow [[guides/PostgreSQL Implementation Walkthrough|PostgreSQL Implementation Walkthrough]] to run the database-backed API foundation.
 4. Follow [[guides/Vue Frontend Walkthrough|Vue Frontend Walkthrough]] to review the browser implementation.
-5. Use [[inception/BACKLOG|Sprint 1 Backlog]] as the delivery source of truth.
-6. Follow [[guides/GitHub Repository Setup|GitHub Repository Setup]] to publish and govern the project safely.
-7. Consult [[inception/REQUIREMENTS|MVP Requirements]] and [[inception/EVIDENCE_CONTRACT|Evidence Contract 0.1]] before changing behavior.
-8. Read [[OBSIDIAN_GUIDE|Obsidian Guide]] before adding or reorganizing notes.
+5. Follow [[guides/Codex MCP Setup|Codex MCP Setup]] to connect the constrained local tool surface.
+6. Use [[inception/BACKLOG|Sprint 1 Backlog]] as the delivery source of truth.
+7. Follow [[guides/GitHub Repository Setup|GitHub Repository Setup]] to publish and govern the project safely.
+8. Consult [[inception/REQUIREMENTS|MVP Requirements]] and [[inception/EVIDENCE_CONTRACT|Evidence Contract 0.1]] before changing behavior.
+9. Read [[OBSIDIAN_GUIDE|Obsidian Guide]] before adding or reorganizing notes.
 
 ## Knowledge map
 
@@ -74,6 +75,7 @@ flowchart TD
 - Repository publication and governance: [[guides/GitHub Repository Setup]]
 - Frontend implementation walkthrough: [[guides/Vue Frontend Walkthrough]]
 - PostgreSQL implementation and operations: [[guides/PostgreSQL Implementation Walkthrough]]
+- Local Codex MCP setup and safety: [[guides/Codex MCP Setup]]
 
 ## Working notes
 
@@ -86,6 +88,7 @@ flowchart TD
 
 - [[OBSIDIAN_GUIDE]]
 - [[guides/PostgreSQL Implementation Walkthrough]]
+- [[guides/Codex MCP Setup]]
 - [[guides/GitHub Repository Setup]]
 - [[inception/README|Inception Baseline]]
 - [[adr/README|Architecture Decision Records]]

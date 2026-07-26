@@ -7,7 +7,7 @@ status: active
 phase: project
 owner: solo-developer
 created: 2026-07-15
-updated: 2026-07-22
+updated: 2026-07-26
 tags:
   - skillproof
   - engineering
@@ -21,6 +21,7 @@ Use this map when designing or reviewing implementation behavior.
 ## System design
 
 - [[guides/PostgreSQL Implementation Walkthrough|PostgreSQL Implementation Walkthrough]] — native PostgreSQL 18 setup, migrations, tests, optional Compose fallback, and operational boundaries
+- [[guides/Codex MCP Setup|Codex MCP Setup]] — local stdio configuration, approval policy, and smoke verification
 - [[inception/ARCHITECTURE|Architecture]] — boundaries, flows, security, runtime, and observability
 - [[inception/API_CONTRACT|API Contract]] — requests, responses, errors, states, and compatibility
 - [[inception/DATA_MODEL|Data Model]] — entities, constraints, transactions, and provenance
@@ -38,16 +39,24 @@ Use this map when designing or reviewing implementation behavior.
 - [[guides/PostgreSQL Implementation Walkthrough#7. Operational checks|PostgreSQL Operational Checks]]
 - [[guides/Vue Frontend Walkthrough|Vue Frontend Implementation Walkthrough]]
 - [[adr/ADR-007-adopt-vue-javascript-client|Vue and JavaScript Client Decision]]
+- [[adr/ADR-008-adopt-mcp-as-a-constrained-protocol-adapter|Constrained MCP Adapter Decision]]
+- [[adr/ADR-009-restrict-mcp-context-imports-and-resume-persistence|Context Import Privacy Decision]]
 - [[inception/BACKLOG#3. Definition of Done|Definition of Done]]
 - [[inception/BACKLOG|Sprint 1 Engineering Slice]]
 - [[inception/RISK_REGISTER|Security and Reliability Risks]]
 
 ## Local validation
 
-The default local database is the installed Windows PostgreSQL 18 service `postgresql-x64-18`, using tools from `C:\Program Files\PostgreSQL\18\bin` or `PATH` on `localhost:5432`. From the project root, `backend/scripts/setup_local_postgres.ps1` securely prompts for the PostgreSQL administrator password, creates the `skillproof` and `skillproof_test` databases with application-owned `public` schemas, writes the ignored `backend/.env` only when absent, and migrates development to `0001_evidence_ledger (head)`:
+The default local database is the installed Windows PostgreSQL 18 service `postgresql-x64-18`, using tools from `C:\Program Files\PostgreSQL\18\bin` or `PATH` on `localhost:5432`. From the project root, `backend/scripts/setup_local_postgres.ps1` securely prompts for the PostgreSQL administrator password, creates the `skillproof` and `skillproof_test` databases with application-owned `public` schemas, writes the ignored `backend/.env` only when absent, and migrates development to the current Alembic head:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\backend\scripts\setup_local_postgres.ps1
+```
+
+Generate the project-scoped Codex stdio configuration after installing backend dependencies:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\backend\scripts\setup_codex_mcp.ps1
 ```
 
 Run the documentation contract from the project root:
@@ -75,3 +84,4 @@ Remove-Item Env:TEST_DATABASE_URL
 - [[MOCs/Project MOC]]
 - [[MOCs/Product MOC]]
 - [[MOCs/Delivery MOC]]
+- [[guides/Codex MCP Setup]]

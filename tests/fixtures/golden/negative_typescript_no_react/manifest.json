@@ -1,6 +1,7 @@
 {
   "contract_version": "0.1",
   "fixture_id": "negative_typescript_no_react",
+  "detector_status": "future_target",
   "description": "Typed utility library with no React dependency, import, component, or hook.",
   "repository": {
     "provider": "github",
@@ -9,7 +10,7 @@
     "url": "https://github.com/skillproof-fixtures/negative-typescript-no-react",
     "commit_sha": "4444444444444444444444444444444444444444"
   },
-  "detector_version": "0.1.0",
+  "detector_version": "0.2.0-dev",
   "coverage": {
     "state": "complete",
     "reason": null
@@ -32,7 +33,7 @@
     {
       "canonical_skill_id": "react",
       "rule_id": "react.documentation_reference",
-      "detector_version": "0.1.0",
+      "detector_version": "0.2.0-dev",
       "repository": "github:skillproof-fixtures/negative-typescript-no-react",
       "commit_sha": "4444444444444444444444444444444444444444",
       "path": "README.md",
@@ -49,7 +50,7 @@
     {
       "canonical_skill_id": "typescript",
       "rule_id": "typescript.manifest_dependency",
-      "detector_version": "0.1.0",
+      "detector_version": "0.2.0-dev",
       "repository": "github:skillproof-fixtures/negative-typescript-no-react",
       "commit_sha": "4444444444444444444444444444444444444444",
       "path": "package.json",
@@ -66,7 +67,7 @@
     {
       "canonical_skill_id": "typescript",
       "rule_id": "typescript.typed_function",
-      "detector_version": "0.1.0",
+      "detector_version": "0.2.0-dev",
       "repository": "github:skillproof-fixtures/negative-typescript-no-react",
       "commit_sha": "4444444444444444444444444444444444444444",
       "path": "src/format.ts",

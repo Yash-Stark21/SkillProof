@@ -19,14 +19,14 @@ tags:
 # Evidence Contract 0.1
 
 Status: **frozen for Sprint 1**  
-Detector version used by the golden corpus: `0.1.0`  
+Live detector version: `0.1.0`; deferred frontend target: `0.2.0-dev`<br>
 Governing invariant: **No evidence, no claim.**
 
 ## Purpose
 
 This contract is the boundary between repository ingestion, detector rules, matching, and generated career claims. It makes a detector result reproducible and reviewable without executing repository code. The machine-readable representation is defined by `schemas/evidence-contract-v0.1.schema.json`; the fixtures in `tests/fixtures/golden` are the executable examples.
 
-Contract `0.1` is intentionally small. It covers the initial Python, FastAPI, Pytest, TypeScript, React, Vite, and Vitest detector families. New skills or evidence kinds may be added without changing the invariant, but a breaking field or semantic change requires a new contract version and a new golden corpus.
+Contract `0.1` is intentionally small and can represent Python, FastAPI, Pytest, TypeScript, React, Vite, and Vitest evidence. Representation breadth is not a declaration that every live detector version implements every family: manifests carry `detector_status=live|future_target`; live fixtures use detector `0.1.0` for Python, FastAPI, and Pytest, while frontend and mixed fixtures use the explicitly non-live `0.2.0-dev` target. Matching uses the exact scan detector version's declared capability and treats other accepted taxonomy skills as `unverified`. New skills or evidence kinds may be added without changing the invariant, but a breaking field or semantic change requires a new contract version and a new golden corpus.
 
 ## Evidence item
 
@@ -97,14 +97,14 @@ Redaction must preserve line count so line references remain valid. Secret fixtu
 
 | State | Meaning | Required reporting behavior |
 | --- | --- | --- |
-| `complete` | All eligible files within the pinned tree were inspected or deterministically excluded by policy. | Missing evidence can be reported as not detected. |
+| `complete` | All eligible files within the pinned tree were inspected or deterministically excluded by policy. | Missing evidence can be reported as not detected only for a skill declared by the scan's detector version. |
 | `partial` | At least one eligible file may not have been inspected. | Include a non-empty reason; do not convert non-observation into an absence claim. |
 
 Coverage is scan-wide. Every evidence item repeats the owning state to prevent an item from being detached from this limitation.
 
 ## Golden-corpus conventions
 
-Each fixture directory contains a `repo/` tree and `manifest.json`. A manifest contains repository provenance, coverage, an inventory of every source file and SHA-256 hash, expected evidence, and forbidden evidence. Paths in manifests are relative to `repo/`.
+Each fixture directory contains a `repo/` tree and `manifest.json`. A manifest contains repository provenance, detector status/version, coverage, an inventory of every source file and SHA-256 hash, expected evidence, and forbidden evidence. Paths in manifests are relative to `repo/`.
 
 The seven frozen fixture IDs are:
 
@@ -115,6 +115,8 @@ The seven frozen fixture IDs are:
 - `mixed_fullstack`
 - `partial_scan`
 - `secret_redaction`
+
+`positive_fastapi`, `negative_readme_only`, `partial_scan`, and `secret_redaction` are `live` detector `0.1.0` fixtures. `positive_react_typescript`, `negative_typescript_no_react`, and `mixed_fullstack` are `future_target` fixtures assigned to the non-live `0.2.0-dev` target, so contract validation never implies that the running Python pack reproduces them.
 
 `domain_scenarios.json` complements detector fixtures with machine-readable examples of unsupported-claim rejection, evidence deletion, deterministic reruns, and independent product scores.
 

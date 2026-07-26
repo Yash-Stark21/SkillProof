@@ -8,7 +8,15 @@ from sqlalchemy import CheckConstraint, DateTime, Enum, ForeignKey, Index, Uniqu
 from sqlalchemy.dialects.postgresql import JSONB
 
 from app.db.base import Base
+from app.db.context_models import ContextImport, JobDescription, JobSkill, ResumeSnippet
 from app.db.models import EvidenceItem, RepoFile, Repository, Scan
+from app.db.report_models import (
+    ClaimEvidence,
+    GeneratedClaim,
+    MatchReport,
+    SkillMatch,
+    SkillMatchEvidence,
+)
 
 
 def _unique_column_sets(table: object) -> set[frozenset[str]]:
@@ -34,24 +42,56 @@ def _check_sql(table: object) -> str:
     )
 
 
-def test_evidence_ledger_declares_only_the_first_increment_tables() -> None:
+def test_metadata_declares_evidence_context_and_report_tables() -> None:
     assert set(Base.metadata.tables) == {
         "repositories",
         "scans",
         "repo_files",
         "evidence_items",
+        "job_descriptions",
+        "job_skills",
+        "context_imports",
+        "resume_snippets",
+        "match_reports",
+        "skill_matches",
+        "skill_match_evidence",
+        "generated_claims",
+        "claim_evidence",
     }
     assert Repository.__table__.name == "repositories"
     assert Scan.__table__.name == "scans"
     assert RepoFile.__table__.name == "repo_files"
     assert EvidenceItem.__table__.name == "evidence_items"
+    assert JobDescription.__table__.name == "job_descriptions"
+    assert JobSkill.__table__.name == "job_skills"
+    assert ContextImport.__table__.name == "context_imports"
+    assert ResumeSnippet.__table__.name == "resume_snippets"
+    assert MatchReport.__table__.name == "match_reports"
+    assert SkillMatch.__table__.name == "skill_matches"
+    assert SkillMatchEvidence.__table__.name == "skill_match_evidence"
+    assert GeneratedClaim.__table__.name == "generated_claims"
+    assert ClaimEvidence.__table__.name == "claim_evidence"
 
 
-def test_repository_identity_has_canonical_and_provider_uniqueness() -> None:
+def test_resume_import_metadata_forbids_full_resume_hash_and_character_count() -> None:
+    constraints = {
+        constraint.name: str(constraint.sqltext).lower()
+        for constraint in ContextImport.__table__.constraints
+        if isinstance(constraint, CheckConstraint)
+    }
+
+    kind_fields = constraints["ck_context_imports_kind_fields_consistent"]
+    assert "kind = 'resume'" in kind_fields
+    assert "job_description_id is null" in kind_fields
+    assert "content_hash is null" in kind_fields
+    assert "character_count is null" in kind_fields
+
+
+def test_repository_identity_separates_unresolved_names_from_stable_provider_ids() -> None:
     table = Repository.__table__
-    assert frozenset({"provider", "normalized_owner", "normalized_name"}) in _unique_column_sets(
-        table
-    )
+    assert frozenset(
+        {"provider", "normalized_owner", "normalized_name"}
+    ) not in _unique_column_sets(table)
     assert {
         "id",
         "provider",
@@ -74,6 +114,33 @@ def test_repository_identity_has_canonical_and_provider_uniqueness() -> None:
     assert len(provider_id_indexes) == 1
     assert provider_id_indexes[0].unique is True
     assert provider_id_indexes[0].dialect_options["postgresql"].get("where") is not None
+
+    unresolved_identity_indexes = [
+        index
+        for index in table.indexes
+        if tuple(index.columns.keys())
+        == ("provider", "normalized_owner", "normalized_name")
+    ]
+    assert len(unresolved_identity_indexes) == 1
+    assert unresolved_identity_indexes[0].unique is True
+    unresolved_identity_where = unresolved_identity_indexes[0].dialect_options[
+        "postgresql"
+    ].get("where")
+    assert unresolved_identity_where is not None
+    assert "provider_repository_id IS NULL" in str(unresolved_identity_where)
+
+    unresolved_url_indexes = [
+        index
+        for index in table.indexes
+        if tuple(index.columns.keys()) == ("provider", "canonical_url")
+    ]
+    assert len(unresolved_url_indexes) == 1
+    assert unresolved_url_indexes[0].unique is True
+    unresolved_url_where = unresolved_url_indexes[0].dialect_options["postgresql"].get(
+        "where"
+    )
+    assert unresolved_url_where is not None
+    assert "provider_repository_id IS NULL" in str(unresolved_url_where)
 
 
 def test_scan_keeps_an_immutable_repository_and_policy_snapshot() -> None:

@@ -10,6 +10,7 @@
     "description",
     "repository",
     "detector_version",
+    "detector_status",
     "coverage",
     "files",
     "expected_evidence",
@@ -20,7 +21,8 @@
     "fixture_id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
     "description": { "type": "string", "minLength": 1 },
     "repository": { "$ref": "#/$defs/repository" },
-    "detector_version": { "const": "0.1.0" },
+    "detector_version": { "enum": ["0.1.0", "0.2.0-dev"] },
+    "detector_status": { "enum": ["live", "future_target"] },
     "coverage": { "$ref": "#/$defs/coverage" },
     "files": {
       "type": "array",
@@ -116,7 +118,7 @@
       "properties": {
         "canonical_skill_id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
         "rule_id": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]*$" },
-        "detector_version": { "const": "0.1.0" },
+        "detector_version": { "enum": ["0.1.0", "0.2.0-dev"] },
         "repository": { "type": "string", "pattern": "^github:[A-Za-z0-9-]+/[A-Za-z0-9._-]+$" },
         "commit_sha": { "$ref": "#/$defs/commitSha" },
         "path": { "$ref": "#/$defs/path" },

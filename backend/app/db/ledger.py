@@ -26,6 +26,10 @@ class SqlAlchemyEvidenceLedgerStore:
                 scan = await session.get(Scan, scan_id, with_for_update=True)
                 if scan is None or scan.status != ScanStatus.RUNNING.value:
                     raise InvalidScanTransitionError("only a running scan can be completed")
+                if scan.commit_sha is None or scan.commit_sha != ledger.commit_sha:
+                    raise InvalidScanTransitionError(
+                        "ledger commit must match the resolved scan commit"
+                    )
 
                 files_by_path: dict[str, RepoFile] = {}
                 for file_record in ledger.files:
@@ -64,7 +68,6 @@ class SqlAlchemyEvidenceLedgerStore:
                         )
                     )
 
-                scan.commit_sha = ledger.commit_sha
                 scan.scan_policy_observations = dict(ledger.scan_policy_observations)
                 scan.coverage_state = ledger.coverage_state
                 scan.coverage_reasons = list(ledger.coverage_reasons)

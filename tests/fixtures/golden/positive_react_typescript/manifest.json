@@ -1,6 +1,7 @@
 {
   "contract_version": "0.1",
   "fixture_id": "positive_react_typescript",
+  "detector_status": "future_target",
   "description": "React and TypeScript component configured with Vite and tested with Vitest.",
   "repository": {
     "provider": "github",
@@ -9,7 +10,7 @@
     "url": "https://github.com/skillproof-fixtures/positive-react-typescript",
     "commit_sha": "3333333333333333333333333333333333333333"
   },
-  "detector_version": "0.1.0",
+  "detector_version": "0.2.0-dev",
   "coverage": {
     "state": "complete",
     "reason": null
@@ -40,7 +41,7 @@
     {
       "canonical_skill_id": "typescript",
       "rule_id": "typescript.manifest_dependency",
-      "detector_version": "0.1.0",
+      "detector_version": "0.2.0-dev",
       "repository": "github:skillproof-fixtures/positive-react-typescript",
       "commit_sha": "3333333333333333333333333333333333333333",
       "path": "package.json",
@@ -57,7 +58,7 @@
     {
       "canonical_skill_id": "react",
       "rule_id": "react.manifest_dependency",
-      "detector_version": "0.1.0",
+      "detector_version": "0.2.0-dev",
       "repository": "github:skillproof-fixtures/positive-react-typescript",
       "commit_sha": "3333333333333333333333333333333333333333",
       "path": "package.json",
@@ -74,7 +75,7 @@
     {
       "canonical_skill_id": "react",
       "rule_id": "react.state_hook",
-      "detector_version": "0.1.0",
+      "detector_version": "0.2.0-dev",
       "repository": "github:skillproof-fixtures/positive-react-typescript",
       "commit_sha": "3333333333333333333333333333333333333333",
       "path": "src/Counter.tsx",
@@ -91,7 +92,7 @@
     {
       "canonical_skill_id": "vite",
       "rule_id": "vite.config_import",
-      "detector_version": "0.1.0",
+      "detector_version": "0.2.0-dev",
       "repository": "github:skillproof-fixtures/positive-react-typescript",
       "commit_sha": "3333333333333333333333333333333333333333",
       "path": "vite.config.ts",
@@ -108,7 +109,7 @@
     {
       "canonical_skill_id": "vitest",
       "rule_id": "vitest.test_import",
-      "detector_version": "0.1.0",
+      "detector_version": "0.2.0-dev",
       "repository": "github:skillproof-fixtures/positive-react-typescript",
       "commit_sha": "3333333333333333333333333333333333333333",
       "path": "tests/Counter.test.tsx",

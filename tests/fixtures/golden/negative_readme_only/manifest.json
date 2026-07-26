@@ -1,6 +1,7 @@
 {
   "contract_version": "0.1",
   "fixture_id": "negative_readme_only",
+  "detector_status": "live",
   "description": "Python module whose only FastAPI signal is a future-looking README mention.",
   "repository": {
     "provider": "github",

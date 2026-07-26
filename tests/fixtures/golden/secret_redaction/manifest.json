@@ -1,6 +1,7 @@
 {
   "contract_version": "0.1",
   "fixture_id": "secret_redaction",
+  "detector_status": "live",
   "description": "Synthetic configuration with GitHub-token and database-password values that must be redacted.",
   "repository": {
     "provider": "github",

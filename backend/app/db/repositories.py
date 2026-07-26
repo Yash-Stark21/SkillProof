@@ -12,6 +12,7 @@ from uuid import UUID
 from sqlalchemy import Select, and_, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.dml import ReturningInsert
 
 from app.db.models import EvidenceItem, RepoFile, Repository, Scan
 from app.domain.ports import InvalidCursorError
@@ -25,6 +26,45 @@ from app.domain.repository import NormalizedRepository
 from app.domain.scan import CLAIM_ELIGIBLE_CONFIDENCE
 
 CursorKey = tuple[str, str, int, str, int]
+
+
+def _repository_alias_upsert_statement(
+    repository: NormalizedRepository,
+    *,
+    now: datetime,
+) -> ReturningInsert[tuple[UUID]]:
+    """Build the name-keyed upsert used only for unresolved repository aliases."""
+
+    return (
+        insert(Repository)
+        .values(
+            provider=repository.provider,
+            provider_repository_id=None,
+            normalized_owner=repository.normalized_owner,
+            normalized_name=repository.normalized_name,
+            display_owner=repository.display_owner,
+            display_name=repository.display_name,
+            canonical_url=repository.canonical_url,
+            default_branch=None,
+            created_at=now,
+            updated_at=now,
+        )
+        .on_conflict_do_update(
+            index_elements=[
+                Repository.provider,
+                Repository.normalized_owner,
+                Repository.normalized_name,
+            ],
+            index_where=Repository.provider_repository_id.is_(None),
+            set_={
+                "display_owner": repository.display_owner,
+                "display_name": repository.display_name,
+                "canonical_url": repository.canonical_url,
+                "updated_at": now,
+            },
+        )
+        .returning(Repository.id)
+    )
 
 
 def encode_evidence_cursor(key: CursorKey) -> str:
@@ -56,34 +96,9 @@ class SqlAlchemyScanRepository:
 
     async def _upsert_repository(self, repository: NormalizedRepository) -> Repository:
         now = datetime.now(UTC)
-        statement = (
-            insert(Repository)
-            .values(
-                provider=repository.provider,
-                provider_repository_id=None,
-                normalized_owner=repository.normalized_owner,
-                normalized_name=repository.normalized_name,
-                display_owner=repository.display_owner,
-                display_name=repository.display_name,
-                canonical_url=repository.canonical_url,
-                default_branch=None,
-                created_at=now,
-                updated_at=now,
-            )
-            .on_conflict_do_update(
-                index_elements=[
-                    Repository.provider,
-                    Repository.normalized_owner,
-                    Repository.normalized_name,
-                ],
-                set_={
-                    "display_owner": repository.display_owner,
-                    "display_name": repository.display_name,
-                    "canonical_url": repository.canonical_url,
-                    "updated_at": now,
-                },
-            )
-            .returning(Repository.id)
+        statement = _repository_alias_upsert_statement(
+            repository,
+            now=now,
         )
         repository_id = (await self.session.execute(statement)).scalar_one()
         stored = await self.session.get(Repository, repository_id)
@@ -127,6 +142,23 @@ class SqlAlchemyScanRepository:
     async def get_scan(self, scan_id: UUID) -> ScanRecord | None:
         scan = await self.session.get(Scan, scan_id)
         return _scan_record(scan) if scan is not None else None
+
+    async def get_evidence(
+        self, *, scan_id: UUID, evidence_id: UUID
+    ) -> StoredEvidenceRecord | None:
+        statement = (
+            select(EvidenceItem, RepoFile)
+            .join(RepoFile, EvidenceItem.repo_file_id == RepoFile.id)
+            .where(
+                EvidenceItem.scan_id == scan_id,
+                EvidenceItem.id == evidence_id,
+            )
+        )
+        row = (await self.session.execute(statement)).one_or_none()
+        if row is None:
+            return None
+        evidence, repo_file = row
+        return _evidence_record(evidence, repo_file)
 
     async def list_evidence(
         self,

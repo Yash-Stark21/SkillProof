@@ -8,7 +8,7 @@ status: active
 phase: inception
 owner: solo-developer
 created: 2026-07-15
-updated: 2026-07-15
+updated: 2026-07-26
 tags:
   - skillproof
   - inception
@@ -21,7 +21,7 @@ tags:
 | Field | Value |
 | --- | --- |
 | Status | Active baseline; reviewed at sprint planning and review |
-| Assessment date | 2026-07-15 |
+| Assessment date | 2026-07-26 |
 | Accountable owner | Solo developer acting in the named product, engineering, QA, security, or operations role |
 | Risk appetite | No acceptance of a risk that can silently create unsupported evidence or claims |
 
@@ -37,8 +37,8 @@ Probability is `Unlikely` (less than 25%), `Possible` (25–60%), or `Likely` (g
 - **Status:** Open — treated; release-blocking tests required
 - **Linked requirements:** [`BR-01`, `FR-03`, `FR-06`, `NFR-04`, `NFR-07`](REQUIREMENTS.md)
 - **Linked spike:** [`SPK-04` detector rule harness](FEASIBILITY_REPORT.md)
-- **Mitigation:** Use deterministic versioned rules, parse manifests structurally, cap documentation-only references at low confidence, and require positive plus confusable-negative golden cases with forbidden-evidence assertions for every rule.
-- **Detection signal:** A forbidden-evidence assertion fails; a skill lacks qualifying implementation evidence; repeat runs disagree; or a user reports that a documentation mention was treated as proof.
+- **Mitigation:** Use deterministic versioned rules, parse dependency strings as PEP 508 requirements, retain the exact structurally parsed source line, cap documentation-only references at low confidence, and require positive plus confusable-negative golden cases with forbidden-evidence assertions for every rule.
+- **Detection signal:** A malformed dependency prefix becomes high evidence, a comment supplies a dependency's provenance line, a forbidden-evidence assertion fails, a skill lacks qualifying implementation evidence, repeat runs disagree, or a user reports that a documentation mention was treated as proof.
 - **Response:** Block the release, disable or revert the offending rule, add the smallest reproducing fixture, correct the rule, increment the detector version, and regenerate affected non-released results. Never hand-edit evidence to conceal the defect.
 - **Residual risk:** Novel syntax can still be misclassified; detector feedback remains a monitored backlog source.
 
@@ -63,8 +63,8 @@ Probability is `Unlikely` (less than 25%), `Possible` (25–60%), or `Likely` (g
 - **Status:** Open — spike assigned; absence protection is mandatory
 - **Linked requirements:** [`BR-04`, `FR-02`, `FR-04`, `FR-06`, `NFR-02`](REQUIREMENTS.md)
 - **Linked spike:** [`SPK-01` commit-pinned GitHub inventory](FEASIBILITY_REPORT.md)
-- **Mitigation:** Inspect GitHub's `truncated` indicator and every fetch outcome; maintain stable partial-reason codes; track eligible versus inspected content; and apply the versioned request, entry, file, size, and byte budgets.
-- **Detection signal:** `truncated=true`, eligible/file counts exceed policy, an eligible blob cannot be fetched, aggregate limits are reached, or inventory and retrieval counts disagree.
+- **Mitigation:** Inspect GitHub's `truncated` indicator, validate every object type/mode pair, allow only regular modes `100644`/`100755` into retrieval, inventory `120000` symlinks without fetching them, and inspect every fetch/decode/parse outcome. Maintain stable partial-reason codes, track eligible versus inspected content, and apply the versioned request, entry, file, size, byte, and 1,000-evidence-item budgets.
+- **Detection signal:** A mode is missing/unknown, a symlink reaches blob retrieval/detection, `truncated=true`, eligible/file/evidence counts exceed policy, an eligible blob cannot be fetched or decoded as deterministic text, a manifest/PEP 508 dependency/Python AST cannot be parsed, aggregate limits are reached, or inventory and retrieval counts disagree.
 - **Response:** Mark coverage `partial`, record all observed reasons, render potentially affected skill outcomes as `unverified` rather than `missing`, and offer a new scan only after the limiting condition changes. Do not silently expand limits within the same policy version.
 - **Residual risk:** Very large repositories may remain partial by design in v1.
 
@@ -76,9 +76,9 @@ Probability is `Unlikely` (less than 25%), `Possible` (25–60%), or `Likely` (g
 - **Status:** Controlled — invariant and integration tests required
 - **Linked requirements:** [`BR-03`, `FR-02`, `FR-03`, `NFR-04`](REQUIREMENTS.md)
 - **Linked spike:** [`SPK-01` commit-pinned GitHub inventory](FEASIBILITY_REPORT.md)
-- **Mitigation:** Resolve the default branch once, pin the full commit SHA, address every tree/blob request by that commit, persist file hashes, and key cached results by repository, commit, detector/evidence versions, and limit-policy version as defined by [ADR-003](../adr/ADR-003-commit-pinned-evidence.md).
-- **Detection signal:** A request targets a branch after SHA resolution, returned object identity does not belong to the pinned tree, a content hash changes for the same semantic key, or a repeat scan differs.
-- **Response:** Stop the scan and record a safe provenance failure. Continue only against the originally pinned SHA; never switch to a newer branch head. If the object is unavailable, fail explicitly and require a new scan attempt.
+- **Mitigation:** Require metadata to explicitly identify a public repository, resolve the default branch once, validate full commit/tree SHAs, and use the metadata's canonical owner/name for all commit, tree, and blob reads. Hard-reserve one request before tree retrieval, then refetch the originally submitted alias after ingestion and before persistence; its publicness, provider ID, canonical owner/name, and default branch must still match. Address the tree by its resolved SHA, reject a mismatched returned tree identity, persist file hashes, and key results by stable provider repository ID, commit, detector/evidence versions, and limit-policy version as defined by [ADR-003](../adr/ADR-003-commit-pinned-evidence.md). Reconcile provisional name aliases under migration `0004_repo_identity` without mutating historical scan snapshots.
+- **Detection signal:** Visibility metadata is missing/ambiguous, final alias metadata differs from the resolved identity, the provider ID changes because an alias was reused, canonical owner/name or default branch changes during retrieval, a request targets a branch after SHA resolution, a returned tree SHA differs, a provider ID collides with a provisional name alias, a content hash changes for the same semantic key, or a repeat scan differs.
+- **Response:** Stop the scan and record `REPOSITORY_CHANGED_DURING_SCAN` (or `REPOSITORY_NOT_PUBLIC` for an explicit public-to-private transition) before any evidence is persisted. Continue only against the originally pinned SHA; never switch to a newer branch head. If the object is unavailable, fail explicitly and require a new scan attempt.
 - **Residual risk:** Upstream force-push or object deletion can make later refetch impossible, so stored redacted provenance remains necessary.
 
 ## `R-005` — Secret-like content is exposed
@@ -171,6 +171,32 @@ Probability is `Unlikely` (less than 25%), `Possible` (25–60%), or `Likely` (g
 - **Detection signal:** Identical-input repeat documents differ, output order varies, a score changes without a version change, or historical cache keys collide across rule behavior.
 - **Response:** Block release and cache reuse, identify the nondeterministic component, make ordering and inputs explicit, bump the affected version, and regenerate only under a new semantic key.
 - **Residual risk:** Runtime/library upgrades can alter parser behavior; dependency updates run the full corpus before merge.
+
+## `R-012` — MCP broadens authority or leaks protocol-sensitive data
+
+- **Probability:** Possible
+- **Impact:** Critical
+- **Owner:** Backend, security, and developer tooling
+- **Status:** Controlled — allowlist, approval, and subprocess gates required
+- **Linked requirements:** [`FR-09`, `NFR-05`, `NFR-08`](REQUIREMENTS.md)
+- **Linked spike:** No separate spike; ADR-008 schema, annotation, error-mapping, and real stdio tests are the release evidence.
+- **Mitigation:** Keep MCP stateless and database-free; reject non-loopback API targets; publish exactly five tools and the approved resources; mark scan creation side-effecting/non-idempotent/open-world; require host approval; write only protocol frames to stdout; and translate API failures without upstream bodies or stack traces.
+- **Detection signal:** An unexpected tool/resource appears, a read tool mutates state, stdout contains a log line, a non-loopback target initializes, an upstream body/secret appears in an MCP result, or a host starts a scan without approval.
+- **Response:** Disable the MCP server configuration, block release, reduce the published surface, add the reproducing protocol snapshot/subprocess case, and restore the API-only workflow until every boundary test passes.
+- **Residual risk:** Host implementations may present annotations or approvals differently; server-side validation and least privilege remain mandatory.
+
+## `R-013` — Imported MCP context executes instructions or over-persists resume data
+
+- **Probability:** Possible
+- **Impact:** Critical
+- **Owner:** Security, privacy, and backend
+- **Status:** Open — feature disabled by default; adversarial activation gate
+- **Linked requirements:** [`FR-05`, `FR-10`, `NFR-03`, `NFR-09`](REQUIREMENTS.md)
+- **Linked spike:** No production activation before source-crash, prompt-injection, URI-allowlist, size/MIME, preview-expiry, and persistence-minimization tests pass.
+- **Mitigation:** Require a direct loopback peer with no trusted-proxy deployment, accept sources only from immutable administrator configuration, bind every URI prefix to an explicit `job`/`resume` purpose, expose no request-controlled command/URL/credential/URI prefix/purpose, require the exact canonical URI to be advertised and repeated by returned content, reject prefix confusion/traversal, invoke only `resources/list`/`resources/read`, bound subprocess concurrency/wire shapes, redact bounded metadata/text, return previews with `Cache-Control: no-store`, enforce a capacity-bounded 15-minute monotonic preview cache, reject range unions covering every nonblank resume line, and persist only explicit snippet hashes/provenance without the complete resume hash/count.
+- **Detection signal:** A non-loopback or proxy-rewritten request succeeds, a source/prefix feeds an undeclared endpoint purpose, imported text changes tool behavior, an unadvertised/mismatched/traversal URI is read, oversized metadata/pages/parts bypass limits, source output leaks, a preview exceeds capacity or survives monotonic expiry/restart/consumption, a preview response is cacheable, the complete line set is accepted, retrieval time changes at save, or complete resume text/hash/count appears in PostgreSQL or logs.
+- **Response:** Keep or return the feature to disabled, terminate the source operation, remove any improperly retained material where possible, add the exact adversarial fixture, and require a fresh privacy/security review before activation.
+- **Residual risk:** Pattern redaction cannot identify every sensitive value and an administrator can configure an unsafe local process; source configuration and snippet selection remain trusted human actions.
 
 ## Review cadence and escalation
 

@@ -41,7 +41,7 @@ The change is recorded as `D-019` in [[inception/DECISION_LOG]] and as [[adr/ADR
 
 ### What did not change
 
-React and TypeScript remain repository-detector targets. The existing golden fixtures verify that SkillProof can recognize React/TypeScript evidence in repositories submitted by users; they do not determine the framework used by SkillProof's own client.
+React and TypeScript remain accepted taxonomy values and frozen targets for the deferred frontend detector pack. They are not live detector `0.1.0` capabilities, so a report renders them as `unverified` rather than `missing`; the fixtures specify future detector behavior and do not determine the framework used by SkillProof's own client.
 
 The following boundaries also remain unchanged:
 

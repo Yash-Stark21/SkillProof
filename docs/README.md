@@ -7,7 +7,7 @@ status: active
 phase: project
 owner: solo-developer
 created: 2026-07-15
-updated: 2026-07-22
+updated: 2026-07-26
 tags:
   - skillproof
   - documentation
@@ -32,6 +32,7 @@ This folder is both the project documentation tree and an Obsidian vault. It use
 - [Inception baseline](inception/README.md)
 - [Architecture decisions](adr/README.md)
 - [Native PostgreSQL setup and operations](guides/PostgreSQL%20Implementation%20Walkthrough.md)
+- [Local Codex MCP setup](guides/Codex%20MCP%20Setup.md)
 - [GitHub repository setup](guides/GitHub%20Repository%20Setup.md)
 - [Documentation conventions](OBSIDIAN_GUIDE.md)
 
@@ -48,3 +49,4 @@ python -B -m unittest discover -s tests\contract -p "test_*.py" -v
 - [[Home]]
 - [[MOCs/Project MOC]]
 - [[inception/PHASE_1_EXIT_REPORT]]
+- [[guides/Codex MCP Setup]]

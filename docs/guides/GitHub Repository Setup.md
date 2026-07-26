@@ -42,7 +42,7 @@ Use these values on GitHub:
 
 Use this as the GitHub **Description**:
 
-> Evidence-first developer portfolio analyzer that scans public GitHub repositories, verifies Python/FastAPI and React/TypeScript skills, and generates explainable job-fit reports and evidence-backed career claims.
+> Evidence-first developer portfolio analyzer that scans public GitHub repositories, verifies Python/FastAPI/Pytest skills, and generates explainable job-fit reports and evidence-backed career claims.
 
 Short alternative:
 
@@ -205,7 +205,7 @@ Use this only as an alternative to creating the remote in the browser. Run it af
 
 ```powershell
 gh auth status
-gh repo create skillproof --public --source=. --remote=origin --push --description "Evidence-first developer portfolio analyzer that scans public GitHub repositories, verifies Python/FastAPI and React/TypeScript skills, and generates explainable job-fit reports and evidence-backed career claims."
+gh repo create skillproof --public --source=. --remote=origin --push --description "Evidence-first developer portfolio analyzer that scans public GitHub repositories, verifies Python/FastAPI/Pytest skills, and generates explainable job-fit reports and evidence-backed career claims."
 ```
 
 ## 7. Verify the first publication

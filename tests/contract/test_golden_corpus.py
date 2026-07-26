@@ -31,6 +31,7 @@ TOP_REQUIRED = {
     "description",
     "repository",
     "detector_version",
+    "detector_status",
     "coverage",
     "files",
     "expected_evidence",
@@ -82,6 +83,13 @@ EVIDENCE_KINDS = {
 }
 CONFIDENCES = {"high", "medium", "low"}
 COVERAGE_STATES = {"complete", "partial"}
+DETECTOR_VERSIONS = {"0.1.0", "0.2.0-dev"}
+LIVE_DETECTOR_FIXTURES = {
+    "positive_fastapi",
+    "negative_readme_only",
+    "partial_scan",
+    "secret_redaction",
+}
 COMMIT_RE = re.compile(r"[0-9a-f]{40}\Z")
 HASH_RE = re.compile(r"[0-9a-f]{64}\Z")
 SKILL_RE = re.compile(r"[a-z][a-z0-9_]*\Z")
@@ -202,7 +210,22 @@ class GoldenCorpusContractTests(unittest.TestCase):
             "https://json-schema.org/draft/2020-12/schema",
         )
         self.assertEqual(self.schema["properties"]["contract_version"]["const"], "0.1")
-        self.assertEqual(self.schema["properties"]["detector_version"]["const"], "0.1.0")
+        self.assertEqual(
+            set(self.schema["properties"]["detector_version"]["enum"]),
+            DETECTOR_VERSIONS,
+        )
+        self.assertEqual(
+            set(self.schema["properties"]["detector_status"]["enum"]),
+            {"live", "future_target"},
+        )
+        self.assertEqual(
+            set(
+                self.schema["$defs"]["evidence"]["properties"][
+                    "detector_version"
+                ]["enum"]
+            ),
+            DETECTOR_VERSIONS,
+        )
         self.assertFalse(self.schema["additionalProperties"])
         self.assertEqual(set(self.schema["required"]), TOP_REQUIRED)
         self.assertEqual(
@@ -236,7 +259,18 @@ class GoldenCorpusContractTests(unittest.TestCase):
                 self.assertTrue(set(manifest) <= allowed_top)
                 self.assertEqual(manifest["fixture_id"], fixture_id)
                 self.assertEqual(manifest["contract_version"], "0.1")
-                self.assertEqual(manifest["detector_version"], "0.1.0")
+                expected_status = (
+                    "live"
+                    if fixture_id in LIVE_DETECTOR_FIXTURES
+                    else "future_target"
+                )
+                expected_version = (
+                    "0.1.0"
+                    if expected_status == "live"
+                    else "0.2.0-dev"
+                )
+                self.assertEqual(manifest["detector_status"], expected_status)
+                self.assertEqual(manifest["detector_version"], expected_version)
                 self.assertIsInstance(manifest["description"], str)
                 self.assertTrue(manifest["description"].strip())
 

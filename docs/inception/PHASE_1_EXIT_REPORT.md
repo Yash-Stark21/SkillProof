@@ -25,7 +25,7 @@ tags:
 **Production features built:** None, by design
 
 > [!note] Post-exit implementation amendment
-> On 2026-07-16, `D-019` and [[adr/ADR-007-adopt-vue-javascript-client]] replaced the planned React/TypeScript product client with Vue 3 and plain JavaScript. Historical Phase 1 statements below remain as exit evidence; React and TypeScript also remain detector targets.
+> On 2026-07-16, `D-019` and [[adr/ADR-007-adopt-vue-javascript-client]] replaced the planned React/TypeScript product client with Vue 3 and plain JavaScript. Historical Phase 1 statements below remain as exit evidence; React and TypeScript remain accepted taxonomy values and future detector targets, not live detector `0.1.0` capabilities.
 
 ## 1. Executive decision
 

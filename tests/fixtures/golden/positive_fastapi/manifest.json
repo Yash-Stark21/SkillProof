@@ -1,6 +1,7 @@
 {
   "contract_version": "0.1",
   "fixture_id": "positive_fastapi",
+  "detector_status": "live",
   "description": "FastAPI application with a route, dependency injection, and a Pytest test.",
   "repository": {
     "provider": "github",

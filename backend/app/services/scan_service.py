@@ -92,31 +92,7 @@ class ScanService:
         confidence: Sequence[str],
         claim_eligible: bool | None,
     ) -> EvidencePageResponse:
-        scan = await self.store.get_scan(scan_id)
-        if scan is None:
-            raise ApiError(
-                status_code=404,
-                code="RESOURCE_NOT_FOUND",
-                message="The requested scan could not be found.",
-            )
-        if scan.status != ScanStatus.COMPLETED.value:
-            details = None
-            if scan.status == ScanStatus.FAILED.value and scan.failure_code:
-                details = {
-                    "scan_error": {
-                        "code": scan.failure_code,
-                        "message": scan.failure_message,
-                    }
-                }
-            raise ApiError(
-                status_code=409,
-                code="SCAN_NOT_COMPLETE",
-                message="The scan is not complete.",
-                details=details,
-                headers={"Retry-After": "2"}
-                if scan.status in {ScanStatus.QUEUED.value, ScanStatus.RUNNING.value}
-                else None,
-            )
+        scan = await self._get_completed_scan(scan_id)
 
         try:
             page = await self.store.list_evidence(
@@ -152,6 +128,48 @@ class ScanService:
             page=PageResponse(next_cursor=page.next_cursor, limit=limit),
             scan=EvidenceScanSummary(id=scan.id, status=scan.status, coverage=coverage),
         )
+
+    async def get_evidence(self, scan_id: UUID, evidence_id: UUID) -> EvidenceResponse:
+        scan = await self._get_completed_scan(scan_id)
+        evidence = await self.store.get_evidence(
+            scan_id=scan.id,
+            evidence_id=evidence_id,
+        )
+        if evidence is None:
+            raise ApiError(
+                status_code=404,
+                code="RESOURCE_NOT_FOUND",
+                message="The requested evidence item could not be found.",
+            )
+        return serialize_evidence(scan, evidence)
+
+    async def _get_completed_scan(self, scan_id: UUID) -> ScanRecord:
+        scan = await self.store.get_scan(scan_id)
+        if scan is None:
+            raise ApiError(
+                status_code=404,
+                code="RESOURCE_NOT_FOUND",
+                message="The requested scan could not be found.",
+            )
+        if scan.status != ScanStatus.COMPLETED.value:
+            details = None
+            if scan.status == ScanStatus.FAILED.value and scan.failure_code:
+                details = {
+                    "scan_error": {
+                        "code": scan.failure_code,
+                        "message": scan.failure_message,
+                    }
+                }
+            raise ApiError(
+                status_code=409,
+                code="SCAN_NOT_COMPLETE",
+                message="The scan is not complete.",
+                details=details,
+                headers={"Retry-After": "2"}
+                if scan.status in {ScanStatus.QUEUED.value, ScanStatus.RUNNING.value}
+                else None,
+            )
+        return scan
 
 
 def serialize_scan(scan: ScanRecord) -> ScanResponse:

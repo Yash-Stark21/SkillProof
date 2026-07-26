@@ -73,7 +73,7 @@ The secondary user reviews a report supplied by the applicant. They need concise
 
 - One public GitHub repository per scan.
 - Commit-pinned, read-only analysis through approved GitHub API endpoints.
-- Initial detection for Python, FastAPI, Pytest, TypeScript, React, Vite, and Vitest.
+- An accepted job taxonomy covering Python, FastAPI, Pytest, TypeScript, React, Vite, and Vitest. Live detector `0.1.0` verifies Python, FastAPI, and Pytest; the frontend-family entries remain valid comparison inputs and future detector targets, reported as `unverified` until that pack exists.
 - High-, medium-, and low-confidence evidence with exact provenance.
 - Explicit complete or partial scan coverage, including the reason for partial coverage.
 - Job-description parsing, required/preferred classification, and user correction.

@@ -84,3 +84,21 @@ def test_evidence_cannot_reference_a_skipped_file() -> None:
 
     with pytest.raises(EvidenceContractError, match="inspected file"):
         validate_completed_ledger(ledger)
+
+
+def test_evidence_excerpt_with_raw_secret_is_rejected() -> None:
+    ledger = _ledger()
+    ledger = replace(
+        ledger,
+        evidence=[
+            replace(
+                ledger.evidence[0],
+                redacted_excerpt=(
+                    'API_TOKEN = "ghp_1234567890abcdefghijklmnopqrstuvwxyz"'
+                ),
+            )
+        ],
+    )
+
+    with pytest.raises(EvidenceContractError, match="redacted before persistence"):
+        validate_completed_ledger(ledger)

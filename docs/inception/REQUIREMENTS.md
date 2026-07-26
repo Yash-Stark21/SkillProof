@@ -8,7 +8,7 @@ status: approved
 phase: inception
 owner: solo-developer
 created: 2026-07-15
-updated: 2026-07-15
+updated: 2026-07-26
 tags:
   - skillproof
   - inception
@@ -21,7 +21,7 @@ tags:
 | Field | Value |
 | --- | --- |
 | Status | Approved Phase 1 baseline |
-| Requirement set | `1.0` |
+| Requirement set | `1.2` |
 | Evidence contract | `0.1` |
 | Product model | Greenfield, single-user public-repository MVP |
 
@@ -85,7 +85,7 @@ The user must be able to start a scan by submitting one public GitHub repository
 - `FR-01-AC1`: `https://github.com/{owner}/{repository}`, with an optional trailing slash or `.git` suffix, is normalized to owner and repository when both path segments are present.
 - `FR-01-AC2`: A non-HTTPS URL, a host other than `github.com`, credentials, query parameters, fragments, or a path other than exactly owner/repository is rejected before an outbound request.
 - `FR-01-AC3`: An accepted submission returns `202 Accepted` with a scan ID, normalized repository identity, and initial status of `queued`.
-- `FR-01-AC4`: A nonexistent, private, or inaccessible repository returns a safe stable error and creates no completed scan or evidence.
+- `FR-01-AC4`: A nonexistent, inaccessible, or not-explicitly-public repository returns a safe stable error and creates no completed scan or evidence; missing/malformed visibility metadata fails closed.
 
 ### `FR-02` — Run a commit-pinned repository scan
 
@@ -93,22 +93,23 @@ The user must be able to start a scan by submitting one public GitHub repository
 
 The system must inspect repository content at one immutable commit through approved GitHub API endpoints.
 
-- `FR-02-AC1`: The scan resolves the default branch head once, stores its commit SHA, and uses that SHA for tree and blob retrieval.
+- `FR-02-AC1`: The scan resolves the default branch head once, validates full commit and tree SHAs, stores the commit SHA, requests the tree by the resolved tree SHA, rejects a mismatched returned tree identity, validates every Git object type/mode pair, and retrieves only regular-file blobs in modes `100644` or `100755`.
 - `FR-02-AC2`: The scan status follows `queued` → `running` → `completed` or `failed`; a completed scan additionally exposes `complete` or `partial` coverage.
-- `FR-02-AC3`: Repository source is neither cloned nor executed, and binary, dependency, generated, and minified files are skipped according to the versioned scan policy.
+- `FR-02-AC3`: Repository source is neither cloned nor executed. Symlink blobs (`120000`) are inventoried as `symlink_file` and never fetched; binary, dependency, generated, minified, and parser-unsupported manifest files are also skipped according to the versioned scan policy. Missing/unknown modes fail the scan closed. Detector `0.1.0` recognizes only `pyproject.toml` and `requirements*.txt` as eligible manifests.
 - `FR-02-AC4`: The scan records detector version, scan-policy version, start/end timestamps, and every coverage reason needed to reproduce or explain the result.
 
 ### `FR-03` — Extract and inspect skill evidence
 
 **Traces to:** `BR-01`, `BR-03`
 
-The system must produce inspectable evidence for Python, FastAPI, Pytest, TypeScript, React, Vite, and Vitest.
+The accepted job taxonomy contains Python, FastAPI, Pytest, TypeScript, React, Vite, and Vitest. Live detector `0.1.0` must produce inspectable evidence only for its declared Python, FastAPI, and Pytest capability; the remaining taxonomy entries stay valid job inputs but are not detectable in this release.
 
 - `FR-03-AC1`: Each evidence item conforms to evidence contract `0.1`: canonical skill ID, rule ID/version, repository identity, commit SHA, path, content hash, one-based inclusive start/end lines, redacted excerpt, evidence kind, confidence, coverage, and creation timestamp.
 - `FR-03-AC2`: `start_line` is at least 1, `end_line` is not less than `start_line`, and both identify the excerpt's source lines in the hashed file content.
-- `FR-03-AC3`: Structured manifests are parsed structurally; implementation imports, routes, components, hooks, tests, or configuration may produce high/medium evidence, while documentation-only mentions produce at most low confidence.
+- `FR-03-AC3`: Detector `0.1.0` parses PEP 621 `pyproject.toml` and `requirements*.txt` entries with a declared PEP 508 parser and binds provenance to the exact parsed dependency string line. Invalid dependency strings or an unsupported dependency table inside an eligible `pyproject.toml` produce `eligible_manifest_parse_failed` and no high evidence; manifest file formats without an active parser are classified as policy-unsupported rather than silently treated as inspected. Python imports, FastAPI routes, and Pytest tests may produce high/medium evidence, while documentation-only mentions produce at most low confidence.
 - `FR-03-AC4`: Evidence can be retrieved for a scan and filtered by canonical skill and confidence without changing its stored provenance.
-- `FR-03-AC5`: No skill outside the seven-skill initial detector scope is reported as supported in v1.
+- `FR-03-AC5`: Detector capability is versioned independently from the accepted taxonomy. Detector `0.1.0` declares exactly `python`, `fastapi`, and `pytest`; an unknown detector version fails closed to no declared skills.
+- `FR-03-AC6`: TypeScript, React, Vite, and Vitest remain accepted taxonomy values but receive `unverified`, never `missing`, when no qualifying evidence exists under detector `0.1.0`, even if scan coverage is complete.
 
 ### `FR-04` — Report complete or partial coverage
 
@@ -117,9 +118,9 @@ The system must produce inspectable evidence for Python, FastAPI, Pytest, TypeSc
 The system must distinguish a complete scan from one that could not inspect all eligible content.
 
 - `FR-04-AC1`: Coverage has exactly two values: `complete` and `partial`.
-- `FR-04-AC2`: Hitting a request, tree-entry, file, file-size, aggregate-byte, or timeout limit; receiving a truncated tree; an eligible-file fetch failure; or GitHub rate limiting sets coverage to `partial`.
-- `FR-04-AC3`: Every partial scan includes one or more stable reason codes and the observed limit or external condition; no partial scan has an empty reason list.
-- `FR-04-AC4`: Matching uses `unverified` rather than `missing` when incomplete coverage could contain evidence for the job skill.
+- `FR-04-AC2`: Hitting a request, tree-entry, file, file-size, aggregate-byte, evidence-item, or timeout limit; receiving a truncated tree; an eligible-file fetch failure; eligible downloaded content that is not deterministic text; a structured-manifest or Python AST parse failure; or GitHub rate limiting sets coverage to `partial`.
+- `FR-04-AC3`: Every partial scan includes one or more stable reason codes and the observed limit, parse failure, or external condition; no partial scan has an empty reason list.
+- `FR-04-AC4`: Matching uses `unverified` rather than `missing` when incomplete coverage could contain evidence for the job skill or when the exact detector version does not declare that skill.
 
 ### `FR-05` — Parse and correct a job description
 
@@ -142,7 +143,7 @@ The system must explain the relationship between every confirmed job skill and r
 - `FR-06-AC1`: Each confirmed job skill receives exactly one result: `exact`, `equivalent`, `related`, `missing`, or `unverified`.
 - `FR-06-AC2`: `exact` and approved `equivalent` results require linked qualifying evidence; `related` is explanatory only and contributes no Job Fit points.
 - `FR-06-AC3`: Each result exposes its normalized terms, taxonomy/matcher version, reason, score contribution, and evidence links when evidence is required.
-- `FR-06-AC4`: `missing` is permitted only for complete coverage; the relevant result is `unverified` when partial coverage could conceal evidence.
+- `FR-06-AC4`: `missing` is permitted only when coverage is complete and the exact detector version declares the skill; partial coverage, an unsupported skill, or an unknown detector version produces `unverified`.
 
 ### `FR-07` — Calculate separate, versioned scores
 
@@ -167,6 +168,31 @@ The system must permit resume and interview claims only when qualifying scan evi
 - `FR-08-AC3`: Every claim returned as valid exposes the supporting evidence so a user can navigate to commit, path, lines, and excerpt.
 - `FR-08-AC4`: Removing or invalidating the final qualifying evidence link invalidates the claim before the next read or export; an invalid claim is never presented as usable.
 
+### `FR-09` — Expose governed scan and evidence operations through MCP
+
+**Traces to:** `BR-01`, `BR-03`, `BR-04`
+
+Codex must be able to use the repository-to-evidence workflow without bypassing the authoritative API or deterministic evidence rules.
+
+- `FR-09-AC1`: The local stdio server exposes exactly `check_skillproof_health`, `start_repository_scan`, `get_scan_status`, `list_scan_evidence`, and `get_evidence_item`; no database, filesystem, arbitrary HTTP, prompt, sampling, elicitation, or MCP Task capability is published.
+- `FR-09-AC2`: Tool results contain schema-validated structured content plus a compact text fallback and preserve opaque cursors, safe request IDs, coverage, and `Retry-After` polling guidance.
+- `FR-09-AC3`: `start_repository_scan` is side-effecting, non-idempotent, open-world, and requires explicit host approval. The other four tools are read-only.
+- `FR-09-AC4`: The adapter exposes `skillproof://contracts/evidence/0.1`, `skillproof://scans/{scan_id}`, and `skillproof://scans/{scan_id}/evidence/{evidence_id}` resources backed by the same API representations.
+- `FR-09-AC5`: MCP cannot create evidence, change confidence, validate a claim, or reinterpret absence under partial coverage as missing.
+
+### `FR-10` — Import approved job and resume context through restricted sources
+
+**Traces to:** `BR-04`, `BR-05`
+
+The user must be able to import bounded text from administrator-configured local MCP resources while retaining explicit confirmation and privacy controls.
+
+- `FR-10-AC1`: When the experimental feature is enabled, only a direct IPv4/IPv6 loopback peer can list configured sources and their allowlisted resources; forwarded client headers/trusted proxies are not supported. When disabled, the API returns `FEATURE_DISABLED` without launching a source process.
+- `FR-10-AC2`: Requests provide only a configured source ID, resource URI, and endpoint-specific fields. They cannot provide a command, arguments, server URL, credentials, environment, allowed URI prefixes, or import purpose. Every administrator-configured prefix explicitly allows `job`, `resume`, or both; endpoint use outside that policy is rejected before a source read.
+- `FR-10-AC3`: A job import accepts only redacted text between 50 and 20,000 Unicode characters, persists source ID, resource URI, retrieval time, character count, and SHA-256, and returns an unconfirmed parsed revision.
+- `FR-10-AC4`: A resume preview contains at most 50,000 redacted Unicode characters, is returned with `Cache-Control: no-store`, remains only in a cache capped at 32 entries/500,000 aggregate characters, expires after 15 monotonic minutes, and is never persisted in full.
+- `FR-10-AC5`: The user may persist at most 20 explicitly selected one-based inclusive line ranges totaling at most 2,000 characters, but their union must not cover every nonblank normalized resume line. Only redacted snippets, snippet hashes, source ID, resource URI, and the preview's original retrieval time are stored. The full-preview hash/count are not persisted, and the preview is consumed before the one-shot save attempt.
+- `FR-10-AC6`: Imported content cannot affect a report until the user explicitly confirms the corrected job-skill revision. General activation remains blocked until job correction, matching/report dependencies, and adversarial tests pass.
+
 ## Non-functional requirements
 
 ### `NFR-01` — Treat repository code as untrusted data
@@ -174,15 +200,17 @@ The system must permit resume and interview claims only when qualifying scan evi
 - `NFR-01-AC1`: Scan code contains no repository clone, checkout, build, import, evaluation, shell, or subprocess execution path.
 - `NFR-01-AC2`: Repository retrieval permits HTTPS requests only to approved GitHub API/content hosts and does not follow redirects to an unapproved host.
 - `NFR-01-AC3`: Automated boundary tests prove that submitted repository content is read as bytes/text only and cannot invoke local processes.
+- `NFR-01-AC4`: Tree-mode tests prove that only regular modes `100644`/`100755` reach blob retrieval, symlink mode `120000` cannot forge evidence, and missing or unknown modes fail closed.
 
 ### `NFR-02` — Enforce bounded scanning
 
-Default per-scan limits are 50 GitHub requests, 10,000 tree entries evaluated, 40 file blobs fetched, 256 KiB per file, 5 MiB aggregate downloaded file content, concurrency 5, and a 10-second timeout per outbound request.
+Default per-scan limits are 50 GitHub requests, 10,000 tree entries evaluated, 40 file blobs fetched, 256 KiB per file, 5 MiB aggregate downloaded file content, 1,000 retained evidence items, concurrency 5, and a 10-second timeout per outbound request.
 
 - `NFR-02-AC1`: Reaching any limit stops further work governed by that limit and records partial coverage with the corresponding reason code.
 - `NFR-02-AC2`: A file larger than 256 KiB is not downloaded or persisted as evidence content.
 - `NFR-02-AC3`: At no point are more than five GitHub requests in flight for one scan.
 - `NFR-02-AC4`: Limits are configuration values recorded with the scan-policy version; changing a default requires a version change and regression tests.
+- `NFR-02-AC5`: Observations include request/tree/blob/byte/concurrency counts plus `manifest_parse_failures`, `python_ast_parse_failures`, and retained `evidence_items`; non-text, parse-failure, and evidence-cap partial reasons are never inferred solely from a missing result.
 
 ### `NFR-03` — Redact secret-like values
 
@@ -216,15 +244,29 @@ Default per-scan limits are 50 GitHub requests, 10,000 tree entries evaluated, 4
 - `NFR-07-AC2`: The release pipeline fails on any expected-evidence, forbidden-evidence, unsupported-claim, deterministic-repeat, score-independence, partial-coverage, or secret-redaction test failure.
 - `NFR-07-AC3`: New detector behavior is not accepted without a positive fixture, a confusable negative fixture, exact expected paths/lines, and forbidden-evidence assertions.
 
+### `NFR-08` — Constrain the local MCP protocol boundary
+
+- `NFR-08-AC1`: The stdio adapter is stateless and database-free, accepts only a loopback HTTP API base URL, writes protocol frames only to stdout, and writes diagnostics only to stderr.
+- `NFR-08-AC2`: REST failures become safe MCP execution errors without upstream bodies, stack traces, source text, or secrets; safe API request IDs are retained when present.
+- `NFR-08-AC3`: CI verifies tool/resource schema snapshots, annotations, pagination, polling, timeouts, backend unavailability, error mapping, secret non-disclosure, and a real Windows stdio subprocess handshake.
+- `NFR-08-AC4`: Streamable HTTP or public MCP deployment is rejected until authentication, authorization, rate limiting, Origin validation, and OAuth protected-resource metadata are implemented and reviewed.
+
+### `NFR-09` — Treat imported context as untrusted, privacy-sensitive data
+
+- `NFR-09-AC1`: The restricted client invokes only MCP `resources/list` and `resources/read` against immutable administrator configuration; imported text is never executed or treated as an instruction.
+- `NFR-09-AC2`: Resource reads enforce canonical scheme-aware URI prefixes; reject prefix confusion, dot/backslash traversal, and encoded traversal; require the exact requested URI to be advertised within 20 bounded pages and repeated by every returned content part; accept only text/plain/text/markdown/application/json MIME types; and enforce bounded pages, metadata, cursors, parts, four subprocesses, 4,194,304-byte stdio frames, a 200,000-byte content limit, and a positive timeout no greater than 60 seconds.
+- `NFR-09-AC3`: Source/resource display metadata and imported text are bounded and redacted before display, hashing, persistence, or logging. Tests prove complete resume text and its full-preview hash/count never enter PostgreSQL or logs.
+- `NFR-09-AC4`: Adversarial tests cover prompt injection, URI-prefix escape, unadvertised/mismatched URIs, oversized metadata/content, repeated cursors, excessive pages/parts, unsupported/blank content, subprocess saturation, source timeout/crash, monotonic preview expiry/capacity/restart, one-shot consumption, direct-loopback enforcement, `no-store`, and feature-disabled behavior.
+
 ## Traceability summary
 
 | Business requirement | Functional requirements | Primary quality controls |
 | --- | --- | --- |
-| `BR-01` | `FR-03`, `FR-06` | `NFR-03`, `NFR-04`, `NFR-07` |
+| `BR-01` | `FR-03`, `FR-06`, `FR-09` | `NFR-03`, `NFR-04`, `NFR-07`, `NFR-08` |
 | `BR-02` | `FR-08` | `NFR-04`, `NFR-06`, `NFR-07` |
-| `BR-03` | `FR-01`, `FR-02`, `FR-03` | `NFR-01`, `NFR-02`, `NFR-04` |
-| `BR-04` | `FR-02`, `FR-04`, `FR-06` | `NFR-02`, `NFR-05`, `NFR-07` |
-| `BR-05` | `FR-05`, `FR-06`, `FR-07` | `NFR-04`, `NFR-07` |
+| `BR-03` | `FR-01`, `FR-02`, `FR-03`, `FR-09` | `NFR-01`, `NFR-02`, `NFR-04`, `NFR-08` |
+| `BR-04` | `FR-02`, `FR-04`, `FR-06`, `FR-09`, `FR-10` | `NFR-02`, `NFR-05`, `NFR-07`, `NFR-09` |
+| `BR-05` | `FR-05`, `FR-06`, `FR-07`, `FR-10` | `NFR-04`, `NFR-07`, `NFR-09` |
 
 ## Related notes
 

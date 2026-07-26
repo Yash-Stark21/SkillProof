@@ -7,7 +7,12 @@ from typing import Protocol
 from uuid import UUID
 
 from app.domain.ledger import CompletedScanLedger
-from app.domain.records import EvidenceRecordPage, ScanAttempt, ScanRecord
+from app.domain.records import (
+    EvidenceRecordPage,
+    ScanAttempt,
+    ScanRecord,
+    StoredEvidenceRecord,
+)
 from app.domain.repository import NormalizedRepository
 
 
@@ -21,6 +26,10 @@ class ScanStore(Protocol):
     ) -> ScanRecord: ...
 
     async def get_scan(self, scan_id: UUID) -> ScanRecord | None: ...
+
+    async def get_evidence(
+        self, *, scan_id: UUID, evidence_id: UUID
+    ) -> StoredEvidenceRecord | None: ...
 
     async def list_evidence(
         self,

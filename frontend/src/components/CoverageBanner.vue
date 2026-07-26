@@ -16,6 +16,10 @@ const reasonLabels = {
   total_byte_limit_reached: 'The total inspection byte limit was reached',
   eligible_file_too_large: 'At least one eligible file was too large to inspect',
   eligible_file_fetch_failed: 'At least one eligible file could not be fetched',
+  eligible_file_not_text: 'At least one eligible file was not valid UTF-8 text',
+  eligible_manifest_parse_failed: 'At least one eligible manifest could not be parsed',
+  eligible_python_ast_parse_failed: 'At least one eligible Python file could not be parsed',
+  evidence_item_limit_reached: 'The bounded evidence-item limit was reached',
   github_rate_limit_reached: 'GitHub rate-limited the scan',
   upstream_timeout_after_partial_result: 'The upstream request timed out after partial results',
 }

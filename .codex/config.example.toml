@@ -1,0 +1,24 @@
+# Copy these tables into a trusted project's .codex/config.toml.
+# Replace <PROJECT_ROOT> with the absolute SkillProof repository path.
+
+[mcp_servers.skillproof]
+enabled = true
+required = true
+command = "<PROJECT_ROOT>\\backend\\.venv\\Scripts\\python.exe"
+args = ["-m", "app.mcp"]
+cwd = "<PROJECT_ROOT>\\backend"
+env = { SKILLPROOF_API_BASE_URL = "http://127.0.0.1:8000/api/v1" }
+startup_timeout_sec = 10
+tool_timeout_sec = 30
+enabled_tools = [
+  "check_skillproof_health",
+  "start_repository_scan",
+  "get_scan_status",
+  "list_scan_evidence",
+  "get_evidence_item",
+]
+default_tools_approval_mode = "writes"
+
+[mcp_servers.skillproof.tools.start_repository_scan]
+approval_mode = "prompt"
+

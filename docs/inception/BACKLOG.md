@@ -8,7 +8,7 @@ status: ready
 phase: inception
 owner: solo-developer
 created: 2026-07-15
-updated: 2026-07-16
+updated: 2026-07-26
 tags:
   - skillproof
   - inception
@@ -19,7 +19,7 @@ tags:
 # SkillProof Product Backlog and Sprint 1 Plan
 
 **Status:** Accepted for implementation  
-**Backlog baseline:** `0.2`<br>
+**Backlog baseline:** `0.3`<br>
 **Delivery model:** Solo developer, Agile iterative-incremental  
 **Initial sprint length:** 10 working days
 
@@ -29,11 +29,13 @@ Priority follows business risk and dependency:
 
 1. Evidence integrity and provenance.
 2. Safe repository ingestion.
-3. Initial Python/FastAPI/Pytest and React/TypeScript/Vite/Vitest detection.
+3. Versioned Python/FastAPI/Pytest live detection, followed by the pending React/TypeScript/Vite/Vitest pack.
 4. Job-description correction.
 5. Explainable matching and separate scores.
 6. Evidence-backed claims.
-7. Production hardening and release presentation.
+7. Constrained local MCP access to the proven workflow.
+8. Privacy-minimized, user-approved context import.
+9. Production hardening and release presentation.
 
 `P0` is required for the MVP release; `P1` improves the MVP after the core evidence journey works; `Deferred` requires a new scope decision. Story estimates are ideal solo-developer days, not elapsed promises. Sprint 1 reserves two of ten days for review, integration, defects, and unexpected GitHub behavior; planned story work totals eight ideal days.
 
@@ -72,12 +74,14 @@ A story is done only when:
 | Epic | Priority | Outcome | Requirements | Release gate |
 | --- | --- | --- | --- | --- |
 | `EP-01 Repository-to-evidence` | P0 | A public repository produces safe, commit-pinned, inspectable evidence | BR-01, BR-03, BR-04; FR-01..04; NFR-01..03, NFR-05..07 | Sprint 1 end-to-end demonstration and golden FastAPI pass |
-| `EP-02 Initial detector coverage` | P0 | All seven initial skills have deterministic expected/forbidden fixture coverage | BR-01; FR-03..04; NFR-03..04, NFR-07 | Python/FastAPI/Pytest and React/TypeScript/Vite/Vitest fixtures pass |
+| `EP-02 Initial detector coverage` | P0 | Live detector capability is explicit and every accepted but unsupported taxonomy skill remains unverified; the later frontend pack expands capability only after its frozen fixtures pass | BR-01; FR-03..04, FR-06; NFR-03..04, NFR-07 | Detector `0.1.0` Python/FastAPI/Pytest fixtures and unsupported-skill matcher matrix pass; US-08/US-09 remain the frontend-pack gate |
 | `EP-03 Job requirement correction` | P0 | A user can inspect and correct required/preferred parsed skills | FR-05; NFR-04..05, NFR-07 | Corrected revision is explicit and report-ready |
 | `EP-04 Explainable matching and scoring` | P0 | Confirmed job skills map transparently to evidence and two independent scores | BR-01, BR-05; FR-06..07; NFR-04, NFR-07 | Every awarded point is explained; independence tests pass |
 | `EP-05 Supported career outputs` | P0 | Resume/interview claims exist only with qualifying evidence | BR-02; FR-08; NFR-03..04, NFR-07 | Claim-without-evidence and invalidation tests pass |
 | `EP-06 Hardening and release` | P0 | The MVP is bounded, observable, migration-managed, and deployable | BR-04; all NFRs | CI, staging smoke, security checks, rollback notes, and demo pass |
 | `EP-07 Post-MVP capabilities` | Deferred | Private/user-owned workflows, AI assistance, and scale-out processing | New requirements required | Accepted scope change and superseding ADRs |
+| `EP-08 Codex MCP adapter` | P0 enhancement | Codex can run and inspect the authoritative evidence workflow through a least-privilege local protocol surface | FR-09; NFR-05, NFR-08 | Schema/annotation/error tests plus Windows stdio and Codex smoke pass |
+| `EP-09 Restricted context import` | Experimental, gated | Approved local job/resume resources can be imported without request-controlled connections or full-resume persistence | FR-05, FR-10; NFR-03, NFR-09 | Dependent job/matching/report flow and every adversarial privacy gate pass |
 
 ## 5. Sprint 1: Repository-to-evidence vertical slice
 
@@ -133,24 +137,26 @@ Demonstration: submit the golden repository URL representation and open its queu
 - **Business value:** Establishes defensible provenance rather than mutable branch claims.
 - **Mapped requirements:** BR-03, BR-04; FR-02, FR-04; NFR-01, NFR-02, NFR-05, NFR-07.
 - **Dependencies:** US-01; ADR-003 and ADR-005.
-- **Implementation notes:** Build the async HTTPX GitHub gateway for approved repository, commit, tree, and blob endpoints. Resolve the default branch SHA once and use it for every later request. Enumerate eligible files without cloning or executing. Run through an in-process task with its own `AsyncSession` and bounded HTTP concurrency.
-- **Interface/data impact:** Scan state/phase/failure fields and `repo_files`; no new public route.
+- **Implementation notes:** Build the async HTTPX GitHub gateway for approved repository, commit, tree, and blob endpoints. Fail closed unless repository metadata explicitly says public; validate the stable provider ID, canonical owner/name, default branch, and full commit/tree SHAs; fetch and verify the exact resolved tree through canonical coordinates. Reserve one hard-budget request and reverify the original alias after ingestion but before persistence, rejecting visibility, provider-ID, canonical-alias, or default-branch transitions. Validate every object type/mode pair, admit only regular `100644`/`100755` blobs to retrieval, and inventory `120000` symlinks without fetching them. Reconcile provisional name aliases to provider identity through `0004_repo_identity`, enumerate eligible files without cloning/executing, and run through an in-process task with its own `AsyncSession` and bounded HTTP concurrency.
+- **Interface/data impact:** Scan state/phase/failure fields and `repo_files`; repository uniqueness reconciles unresolved aliases by stable provider ID; no new public route.
 - **Security impact:** Enforce API-host and endpoint allowlists, timeouts, redirect policy, safe upstream error translation, and token-free logs.
 
 Acceptance criteria:
 
-1. Given a resolvable public repository, when the task starts, then it records the full commit SHA before fetching the tree or blobs and completes against that SHA only.
+1. Given a resolvable public repository, when the task starts, then it requires `private=false`, validates the provider ID and full commit/tree SHAs, records the commit SHA, verifies the returned tree SHA, and completes against that snapshot only.
 2. Given a branch that changes after commit resolution, when remaining calls run, then they still target the originally stored commit.
 3. Given an eligible tree, when inventory completes, then each path is normalized, classified, and stored once without raw file content.
 4. Given GitHub `404`, rate limit, timeout, malformed tree, or unavailable response before a useful result, when handled, then the scan becomes failed with the documented safe code.
 5. Given a process-interrupted stale task, when startup reconciliation runs, then it becomes failed with `SCAN_INTERRUPTED` rather than remaining running forever.
+6. Given a regular, executable, symlink, missing-mode, or unknown-mode tree entry, when inventory runs, then only `100644`/`100755` may be fetched, `120000` is stored as `symlink_file` without evidence, and missing/unknown modes fail safely.
+7. Given the submitted alias is renamed, transferred, reused, or becomes private during tree/blob retrieval, when final verification runs, then the reserved request detects the transition, no evidence ledger is persisted, and the scan fails with a documented safe code without exceeding its GitHub request ceiling.
 
 Planned tests:
 
-- HTTPX/respx contract tests for repository/default-branch/commit/tree/blob requests and GitHub error translation.
+- HTTPX/respx contract tests for public/private/malformed metadata, repository/default-branch/commit/tree/blob identities, redirects, final alias reuse/publicness transitions, reserved request budgeting, and GitHub error translation.
 - Branch-movement integration test asserting all tree/blob request refs equal the stored SHA.
-- Unit tests for path normalization/file classification and prohibited endpoint/redirect rejection.
-- PostgreSQL state-transition and distinct-request/task-session integration tests.
+- Unit tests for path normalization/file classification, regular/symlink/missing/unknown Git modes, and prohibited endpoint/redirect rejection.
+- PostgreSQL state-transition, repository rename/transfer/name-reuse reconciliation, and distinct-request/task-session integration tests.
 - Startup reconciliation test.
 
 Demonstration: show a completed inventory and exact commit SHA while the mocked default branch advances independently.
@@ -162,7 +168,7 @@ Demonstration: show a completed inventory and exact commit SHA while the mocked 
 - **Business value:** Validates the core product assumption on the first detector family.
 - **Mapped requirements:** BR-01; FR-03; NFR-03, NFR-04, NFR-07.
 - **Dependencies:** US-02; ADR-002; evidence contract `0.1`; `positive_fastapi` and `negative_readme_only` golden manifests.
-- **Implementation notes:** Implement versioned detector rules `0.1.0` for structural manifest/import/route/test signals. Rules emit candidates only; the evidence service performs contract validation. Output ordering is canonical and timestamps/IDs are excluded from deterministic comparison.
+- **Implementation notes:** Implement versioned detector rules `0.1.0` for structural manifest/import/route/test signals. Parse requirement entries with the declared PEP 508 parser and retain the exact parsed string line as provenance; prefix matching is forbidden. Rules emit candidates only; the evidence service performs contract validation. Output ordering is canonical and timestamps/IDs are excluded from deterministic comparison.
 - **Interface/data impact:** No new route or table beyond US-04; defines initial rule/evidence-kind vocabulary.
 - **Security impact:** Detectors operate only on bounded normalized text after redaction; no imports, builds, package installation, or code execution.
 
@@ -171,12 +177,13 @@ Acceptance criteria:
 1. Given `positive_fastapi`, when detector `0.1.0` runs, then all expected Python/FastAPI/Pytest items appear at exact paths and line ranges and no forbidden item appears.
 2. Given `negative_readme_only`, when it runs, then documentation mentions are low confidence, `claim_eligible=false`, and no implementation proof is awarded.
 3. Given identical normalized files and versions, when detection runs twice, then semantic ordered evidence is identical.
-4. Given a malformed or unsupported file, when a rule cannot parse it, then the file produces a safe diagnostic/skip without failing unrelated detectors or inventing evidence.
+4. Given eligible malformed structured content, when a manifest/Python AST cannot be parsed, then unrelated detectors still run, no evidence is invented for that file, and the scan records `eligible_manifest_parse_failed`/`eligible_python_ast_parse_failed` plus the corresponding observed count.
+5. Given `fastapi is not used`, `fastapi???`, or a comment naming FastAPI before a valid dependency, when manifest detection runs, then invalid entries create parse-partial coverage with no high evidence and valid evidence points to the dependency entry rather than the comment.
 
 Planned tests:
 
 - Golden expected/forbidden regression tests for `positive_fastapi` and `negative_readme_only`.
-- Unit tests per rule for boundary line numbers, confidence, kind, and stable rule ID.
+- Unit tests per rule for PEP 508 confusables, comment-before-dependency provenance, boundary line numbers, confidence, kind, and stable rule ID.
 - Determinism/property test with shuffled input file order.
 - Tests proving detectors never receive or invoke executable repository modules.
 
@@ -245,7 +252,7 @@ Demonstration: complete the repository-to-evidence flow without using API docume
 - **Business value:** Prevents resource abuse, secret disclosure, and false claims of absence.
 - **Mapped requirements:** BR-04; FR-02, FR-04; NFR-01, NFR-02, NFR-03, NFR-05, NFR-07.
 - **Dependencies:** US-02; integrates with US-04 and US-05. `partial_scan` and `secret_redaction` golden manifests are frozen.
-- **Implementation notes:** Centralize a versioned scan policy containing request, tree-entry, file-count, eligible file-size, total-byte, timeout, and concurrency bounds. Redact before excerpt persistence/logging. Policy exclusions are distinct from coverage-limiting skips.
+- **Implementation notes:** Centralize a versioned scan policy containing request, tree-entry, file-count, eligible file-size, total-byte, 1,000-evidence-item, timeout, and concurrency bounds. Record retained evidence plus manifest/Python parse failures in observations; treat allowlisted downloaded non-text as an explicit partial reason. Redact before excerpt persistence/logging. Pre-fetch policy exclusions are distinct from coverage-limiting skips.
 - **Interface/data impact:** Coverage statistics/reasons and scan-policy version already defined; no new route.
 - **Security impact:** This story is the primary resource-exhaustion and data-exposure control for scanning.
 
@@ -255,12 +262,12 @@ Acceptance criteria:
 2. Given a partial scan and no evidence for a requested skill, when interpreted by UI/API consumers, then absence is not asserted.
 3. Given `secret_redaction`, when a detector excerpt or log context contains a secret-like value, then the stored/returned/logged value is replaced while non-secret structural evidence remains useful.
 4. Given binary, dependency, generated, or minified files, when skipped by policy, then they are not fetched/detected and do not alone mark coverage partial.
-5. Given concurrency and request bounds, when a large synthetic tree is processed, then observed in-flight requests and totals never exceed configured limits.
+5. Given concurrency, request, and evidence bounds, when a large synthetic tree is processed, then observed in-flight requests and totals never exceed configured limits; eligible non-text, manifest/Python parse failure, and evidence truncation each yield their stable partial reason and applicable counter.
 
 Planned tests:
 
 - Golden expected/forbidden tests for `partial_scan` and `secret_redaction`.
-- Unit tables for eligibility, file-size/byte/count accounting, reason selection, and redaction patterns.
+- Unit tables for eligibility, file-size/byte/evidence/manifest/Python accounting, non-text handling, reason selection, and redaction patterns.
 - Async integration test measuring maximum concurrent mocked HTTP calls and timeout behavior.
 - Log-capture/API/database assertions that seeded secret values never appear.
 - UI test for partial coverage semantics.
@@ -326,6 +333,8 @@ Sprint 1 exits only when:
 
 These items are ordered but must undergo story-level refinement against the Definition of Ready before sprint commitment.
 
+Detector `0.1.0` currently declares only Python, FastAPI, and Pytest. Until `US-08` and `US-09` ship under a new detector version, TypeScript, React, Vite, and Vitest remain accepted taxonomy inputs whose absent matches are `unverified`, including for complete scans.
+
 | Story | Priority | Estimate | Outcome | Dependencies / acceptance focus |
 | --- | --- | --- | --- | --- |
 | `US-08` React/TypeScript/Vite/Vitest detector pack | P0 | 2.0 d | Expected and forbidden evidence passes `positive_react_typescript` and `negative_typescript_no_react` | EP-01 engine; exact paths/lines, README exclusion, determinism |
@@ -338,14 +347,32 @@ These items are ordered but must undergo story-level refinement against the Defi
 | `US-15` Operational hardening | P0 | 2.0 d | Metrics, safe logs, abuse controls, readiness, Docker Compose, and staging checks are complete | All MVP flows; failure/runbook tests |
 | `US-16` Release and interview package | P1 | 2.0 d | Public demo, README, diagrams, ADR index, limitations, scoring examples, and two-minute script are coherent | Staging acceptance and production rollout plan |
 
-## 8. Explicitly deferred backlog
+## 8. MCP enhancement roadmap
+
+The MCP work is gated so protocol breadth cannot outrun trustworthy evidence:
+
+| Story | Stage / status | Priority | Outcome | Release evidence |
+| --- | --- | --- | --- | --- |
+| `US-17` Trustworthy live repository ingestion | Gate 0 / implementation | P0 | One commit is resolved, bounded eligible files are hashed/redacted/classified, Python/FastAPI/Pytest evidence is deterministic, and completion is atomic | Golden corpus, redirect/host, limit/partial, redaction, PostgreSQL, API, and live Vue acceptance tests |
+| `US-18` Codex stdio MCP server | Release 1 / implementation | P0 | Five typed tools and the evidence/scan resources proxy the loopback API without database access | Schema snapshots, annotations, safe error mapping, timeout/pagination/polling, stdout integrity, Windows stdio, Inspector, and Codex smoke |
+| `US-19` Restricted MCP context sources | Release 2 / implemented, experimental, and disabled | P1 gated | Direct-loopback, administrator-configured resources with per-prefix `job`/`resume` purpose policy support confirmed job import and a bounded no-store resume preview/snippet flow without durable full-text fingerprints | Integrated job correction/matching/report acceptance plus purpose mismatch before-read, direct-peer/no-proxy, exact-advertised canonical URI, metadata/wire/process bounds, MIME/size/crash/injection, monotonic expiry/cache capacity, full-cover selection rejection, original retrieval provenance, and no-full-resume-text/hash/count persistence tests |
+| `US-20` MCP governance and rollout | Cross-stage / implementation | P0 | Decisions, contracts, setup, traceability, CI, and remote-transport deferral remain synchronized | ADR/document contract, PowerShell setup check, Linux quality jobs, PostgreSQL 18 job, and Windows MCP smoke |
+
+Activation rules:
+
+- `US-18` cannot release until `US-17` proves complete/partial scan semantics and stable exact evidence lookup.
+- `US-19` stays disabled by default until the implemented job correction/matching/report flow passes its integrated acceptance gate and every listed adversarial test passes.
+- Streamable HTTP/public MCP, private repositories, AI-assisted claims, RAG, embeddings, and full-resume persistence require new requirements, risk review, and accepted decisions.
+
+## 9. Explicitly deferred backlog
 
 Do not refine or implement these without a new accepted requirement and architecture review:
 
 - user registration, JWT, sessions, GitHub OAuth, and private repositories;
 - LLM-generated claims, RAG, embeddings, and vector databases;
 - Redis, Celery, durable queues, independently deployed workers, or microservices;
-- Java/Spring, Docker/CI detector packs, multi-repository portfolios, share links, and document export.
+- Java/Spring, Docker/CI detector packs, multi-repository portfolios, share links, and document export;
+- Streamable HTTP/public MCP transport and full-resume persistence.
 
 Measured task interruption, latency, or scale may trigger the durable-worker review in ADR-005; it does not automatically authorize an implementation.
 

@@ -17,6 +17,14 @@ class Settings(BaseSettings):
         validation_alias="DATABASE_URL",
     )
     test_database_url: str | None = Field(default=None, validation_alias="TEST_DATABASE_URL")
+    mcp_context_imports_enabled: bool = Field(
+        default=False,
+        validation_alias="MCP_CONTEXT_IMPORTS_ENABLED",
+    )
+    mcp_context_sources_json: str = Field(
+        default="[]",
+        validation_alias="MCP_CONTEXT_SOURCES_JSON",
+    )
 
     model_config = SettingsConfigDict(
         env_file=_BACKEND_ROOT / ".env",

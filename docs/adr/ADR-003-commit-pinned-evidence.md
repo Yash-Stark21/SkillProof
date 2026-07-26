@@ -9,7 +9,7 @@ adr_id: ADR-003
 phase: inception
 owner: solo-developer
 created: 2026-07-15
-updated: 2026-07-15
+updated: 2026-07-26
 tags: [skillproof, architecture, adr]
 ---
 
@@ -26,11 +26,11 @@ GitHub branches move. A file path and excerpt without a commit cannot prove what
 
 ## Decision
 
-At scan start, resolve the repository's default branch to one full Git commit SHA. All subsequent tree and blob retrieval uses that immutable commit snapshot. Persist the normalized repository identity, commit SHA, detector version, evidence-contract version, and scan-policy version with the scan.
+At scan start, require repository metadata to explicitly say `private=false`, resolve a positive stable provider repository ID and the default branch to full Git commit/tree SHAs, request the recursive tree by the resolved tree SHA, and reject a response whose tree identity differs. All subsequent blob retrieval comes only from that validated immutable tree. Persist the provider-stable repository relationship, immutable normalized repository snapshot, commit SHA, detector version, evidence-contract version, and scan-policy version with the scan.
 
 Every evidence representation includes or resolves unambiguously to that repository and commit, plus a file content hash and exact line range. Reports reference a completed scan rather than a mutable branch. A later branch update requires a new scan.
 
-The semantic cache key is repository identity + commit SHA + detector version + evidence-contract version + scan-policy version/configuration. Cache reuse never rewrites the historical input of a report.
+The semantic cache key is stable provider repository identity + commit SHA + detector version + evidence-contract version + scan-policy version/configuration. Provisional rows are name-keyed only until resolution; migration `0004_repo_identity` allows renames, transfers, and name reuse to reconcile under the provider ID without rewriting historical scan snapshots. Cache reuse never rewrites the historical input of a report.
 
 ## Consequences
 
@@ -56,6 +56,8 @@ The semantic cache key is repository identity + commit SHA + detector version + 
 ## Validation
 
 - An integration test changes the fixture branch after resolution and verifies every scan fetch still targets the original SHA.
+- Gateway tests fail closed for missing/ambiguous private metadata, malformed commit/tree identifiers, and a tree response whose SHA differs from the requested resolved tree.
+- PostgreSQL tests cover provider-ID reconciliation across repository rename, transfer/name-reuse, and concurrent provisional-name resolution while preserving scan snapshots.
 - Evidence API responses always contain the 40-character commit SHA and source content hash.
 - A report cannot reference a scan whose commit has not been resolved.
 

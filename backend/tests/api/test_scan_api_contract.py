@@ -17,7 +17,7 @@ from app.api.dependencies import (
 )
 from app.api.errors import ApiError
 from app.main import create_app
-from app.schemas.scan import EvidencePageResponse, ScanResponse
+from app.schemas.scan import EvidencePageResponse, EvidenceResponse, ScanResponse
 from app.services.repository_url import (
     RepositoryUrlError,
     normalize_github_repository_url,
@@ -134,6 +134,10 @@ class FakeScanService:
     create_calls: list[Any] = field(default_factory=list)
     get_calls: list[UUID] = field(default_factory=list)
     evidence_calls: list[dict[str, Any]] = field(default_factory=list)
+    exact_evidence_calls: list[tuple[UUID, UUID]] = field(default_factory=list)
+    evidence: EvidenceResponse | None = field(
+        default_factory=lambda: EvidenceResponse.model_validate(_evidence_item())
+    )
 
     async def create_scan(self, repository_url: str) -> ScanResponse:
         try:
@@ -200,6 +204,16 @@ class FakeScanService:
                 },
             }
         )
+
+    async def get_evidence(self, scan_id: UUID, evidence_id: UUID) -> EvidenceResponse:
+        self.exact_evidence_calls.append((scan_id, evidence_id))
+        if self.evidence is None:
+            raise ApiError(
+                status_code=404,
+                code="RESOURCE_NOT_FOUND",
+                message="The requested evidence item could not be found.",
+            )
+        return self.evidence
 
 
 @pytest.fixture
@@ -375,6 +389,33 @@ def test_completed_evidence_supports_all_filters(
             "claim_eligible": True,
         }
     ]
+
+
+def test_exact_evidence_lookup_returns_stable_provenance(
+    client: TestClient, fake_scan_service: FakeScanService
+) -> None:
+    evidence_id = _evidence_item()["id"]
+
+    response = client.get(f"/api/v1/scans/{SCAN_ID}/evidence/{evidence_id}")
+
+    assert response.status_code == 200
+    assert response.json() == _evidence_item()
+    assert fake_scan_service.exact_evidence_calls == [
+        (UUID(SCAN_ID), UUID(str(evidence_id)))
+    ]
+
+
+def test_exact_evidence_lookup_is_scoped_to_the_scan(
+    client: TestClient, fake_scan_service: FakeScanService
+) -> None:
+    fake_scan_service.evidence = None
+    evidence_id = _evidence_item()["id"]
+
+    response = client.get(f"/api/v1/scans/{SCAN_ID}/evidence/{evidence_id}")
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "RESOURCE_NOT_FOUND"
+    assert response.json()["request_id"] == response.headers["x-request-id"]
 
 
 @pytest.mark.parametrize("limit", [0, 101])

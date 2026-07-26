@@ -34,15 +34,24 @@ EXPECTED_ADRS = {
     "ADR-005-in-process-v1-scanning.md",
     "ADR-006-defer-auth-workers-microservices.md",
     "ADR-007-adopt-vue-javascript-client.md",
+    "ADR-008-adopt-mcp-as-a-constrained-protocol-adapter.md",
+    "ADR-009-restrict-mcp-context-imports-and-resume-persistence.md",
 }
 EXPECTED_ENDPOINTS = {
     "POST /api/v1/scans",
     "GET /api/v1/scans/{scan_id}",
     "GET /api/v1/scans/{scan_id}/evidence",
+    "GET /api/v1/scans/{scan_id}/evidence/{evidence_id}",
     "POST /api/v1/job-descriptions",
+    "GET /api/v1/job-descriptions/{job_description_id}",
     "PATCH /api/v1/job-descriptions/{job_description_id}/skills",
     "POST /api/v1/reports",
     "GET /api/v1/reports/{report_id}",
+    "GET /api/v1/context-sources",
+    "GET /api/v1/context-sources/{source_id}/resources",
+    "POST /api/v1/job-descriptions/import",
+    "POST /api/v1/resume-contexts/preview",
+    "POST /api/v1/resume-contexts/{preview_id}/snippets",
     "GET /api/v1/health/live",
     "GET /api/v1/health/ready",
 }
@@ -81,11 +90,11 @@ class PhaseOneDocumentTests(unittest.TestCase):
         )
         self.assertEqual(
             set(re.findall(r"^### `FR-(\d{2})`", text, flags=re.MULTILINE)),
-            {f"{index:02d}" for index in range(1, 9)},
+            {f"{index:02d}" for index in range(1, 11)},
         )
         self.assertEqual(
             set(re.findall(r"^### `NFR-(\d{2})`", text, flags=re.MULTILINE)),
-            {f"{index:02d}" for index in range(1, 8)},
+            {f"{index:02d}" for index in range(1, 10)},
         )
         requirement_ids = re.findall(r"^### `(B?N?FR-\d{2})`", text, flags=re.MULTILINE)
         for requirement_id in requirement_ids:
@@ -99,7 +108,7 @@ class PhaseOneDocumentTests(unittest.TestCase):
         )
         self.assertEqual(
             {match.group(1) for match in risk_matches},
-            {f"{index:03d}" for index in range(1, 12)},
+            {f"{index:03d}" for index in range(1, 14)},
         )
         for index, match in enumerate(risk_matches):
             end = risk_matches[index + 1].start() if index + 1 < len(risk_matches) else len(risks)
@@ -119,7 +128,7 @@ class PhaseOneDocumentTests(unittest.TestCase):
         decisions = _read(INCEPTION_ROOT / "DECISION_LOG.md")
         self.assertEqual(
             set(re.findall(r"`D-(\d{3})`", decisions)),
-            {f"{index:03d}" for index in range(1, 20)},
+            {f"{index:03d}" for index in range(1, 22)},
         )
         for adr_path in ADR_ROOT.glob("ADR-*.md"):
             with self.subTest(adr=adr_path.name):

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import unittest
 import urllib.parse
 from pathlib import Path
@@ -176,7 +177,31 @@ class ObsidianVaultTests(unittest.TestCase):
         self.assertEqual(daily["folder"], "journal")
         self.assertEqual(daily["format"], "YYYY-MM-DD")
         self.assertEqual(daily["template"], "templates/Daily Note")
-        self.assertFalse((CONFIG_ROOT / "workspace.json").exists())
+
+        for workspace_name in ("workspace.json", "workspace-mobile.json"):
+            workspace_path = (CONFIG_ROOT / workspace_name).relative_to(PROJECT_ROOT)
+            ignored = subprocess.run(
+                ["git", "check-ignore", "--quiet", "--", workspace_path.as_posix()],
+                cwd=PROJECT_ROOT,
+                check=False,
+            )
+            self.assertEqual(
+                ignored.returncode,
+                0,
+                f"personal Obsidian state must stay ignored: {workspace_path}",
+            )
+
+        tracked_workspace = subprocess.run(
+            ["git", "ls-files", "--", "docs/.obsidian/workspace*.json"],
+            cwd=PROJECT_ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        self.assertFalse(
+            tracked_workspace.stdout.strip(),
+            "personal Obsidian workspace state must not be tracked",
+        )
         self.assertFalse((CONFIG_ROOT / "community-plugins.json").exists())
         self.assertTrue((VAULT_ROOT / "assets" / "attachments" / ".gitkeep").is_file())
 
@@ -241,7 +266,7 @@ class ObsidianVaultTests(unittest.TestCase):
                 self.assertIn("skillproof", properties["tags"])
 
         adr_notes = sorted((VAULT_ROOT / "adr").glob("ADR-*.md"))
-        self.assertEqual(len(adr_notes), 7)
+        self.assertEqual(len(adr_notes), 9)
         for index, path in enumerate(adr_notes, start=1):
             with self.subTest(adr=path.name):
                 properties = _frontmatter(path)

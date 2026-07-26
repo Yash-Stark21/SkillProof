@@ -1,6 +1,7 @@
 {
   "contract_version": "0.1",
   "fixture_id": "partial_scan",
+  "detector_status": "live",
   "description": "A bounded scan that found backend evidence before reaching its file-count limit.",
   "repository": {
     "provider": "github",

@@ -7,7 +7,7 @@ status: active
 phase: project
 owner: solo-developer
 created: 2026-07-15
-updated: 2026-07-15
+updated: 2026-07-26
 tags:
   - skillproof
   - delivery
@@ -28,6 +28,7 @@ Use this map for planning, execution, validation, and phase transitions.
 - [[inception/FEASIBILITY_REPORT#4. Bounded Sprint 1 spikes|Technical Spike Cards]]
 - [[inception/TRACEABILITY_MATRIX|Traceability Matrix]]
 - [[inception/RISK_REGISTER|Risk Register]]
+- [[inception/BACKLOG#8. MCP enhancement roadmap|MCP enhancement gates]]
 
 ## Delivery controls
 

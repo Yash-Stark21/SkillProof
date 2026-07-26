@@ -8,7 +8,7 @@ status: active
 phase: implementation
 owner: solo-developer
 created: 2026-07-19
-updated: 2026-07-22
+updated: 2026-07-26
 tags:
   - skillproof
   - backend
@@ -20,8 +20,8 @@ tags:
 
 # PostgreSQL Implementation Walkthrough
 
-**Change date:** 2026-07-22<br>
-**Outcome:** PostgreSQL 18 now fits behind SkillProof's FastAPI service as the migration-managed system of record for the first repository-to-evidence vertical slice.
+**Change date:** 2026-07-26<br>
+**Outcome:** PostgreSQL 18 is the migration-managed system of record for evidence, job correction/import provenance, deterministic reports, scores, and evidence-backed claims.
 
 This guide explains the database boundary, the initial schema, local operations, migration workflow, transaction ownership, and the limits of this increment.
 
@@ -36,7 +36,7 @@ flowchart LR
     Adapter -->|"psycopg 3"| PG["PostgreSQL 18"]
     API -->|"after queued scan commits"| Runner["In-process scan coordinator"]
     Runner --> Services
-    Runner -.->|"later ingestion increment"| GitHub["GitHub gateway and detectors"]
+    Runner --> GitHub["GitHub gateway and detectors"]
 ```
 
 PostgreSQL is an internal adapter, not a public integration point. The Vue client uses only `/api/v1`; application services depend on persistence interfaces; domain and detector modules do not import SQLAlchemy. This keeps evidence rules testable without a database and leaves the adapter replaceable without changing the HTTP contract.
@@ -52,7 +52,7 @@ PostgreSQL is an internal adapter, not a public integration point. The Vue clien
 
 The detailed system boundary remains in [[inception/ARCHITECTURE]], and column-level rules remain in [[inception/DATA_MODEL]].
 
-## 2. Initial evidence-ledger schema
+## 2. Delivered additive schema
 
 Alembic revision `0001_evidence_ledger` creates only the first demonstrable slice:
 
@@ -65,7 +65,7 @@ Alembic revision `0001_evidence_ledger` creates only the first demonstrable slic
 
 The migration uses UUID keys, UTC `TIMESTAMPTZ`, JSONB policy/snapshot fields, `VARCHAR + CHECK` workflow values, `ON DELETE RESTRICT`, semantic uniqueness, and query indexes. `claim_eligible` is server-derived from scan and evidence state; it is neither stored nor accepted from callers.
 
-Job descriptions, matches, reports, and claims remain part of the approved target model but are intentionally deferred to additive migrations. Revision `0001` must not create placeholder tables for those later capabilities.
+Revision `0002_job_context_imports` adds job descriptions, immutable corrected skill revisions, context-import provenance, and selected resume snippets. Revision `0003_reports_and_claims` adds deterministic match reports, skill/evidence associations, independent score snapshots, and evidence-backed claims. Revision `0004_repo_identity` reconciles provisional repository names with stable provider IDs. Revision `0005_context_privacy` makes import hash/count nullable, scrubs legacy resume hash/count values during upgrade, and then requires those fields for jobs while forbidding them for resume provenance. Selected snippets and their source provenance survive that scrub. Complete resume text and its full-document hash/count have no durable resume field.
 
 ## 3. Set up the installed PostgreSQL 18 service
 
@@ -111,7 +111,7 @@ The setup provisions these native resources on the same PostgreSQL 18 instance:
 
 Each application role owns its database and `public` schema; unrestricted `PUBLIC` schema creation is revoked. The listed passwords are deliberately low-value workstation credentials and must never be reused in staging or production.
 
-When absent, the script creates `backend/.env` with the native development and test URLs. That file is ignored by Git, contains only application-role credentials, and must remain uncommitted. An existing `backend/.env` is preserved for deliberate local configuration. The setup exports the URLs for its own process, runs Alembic `upgrade head`, verifies `current`, and runs the migration drift check. The expected development head is `0001_evidence_ledger` in schema `public`.
+When absent, the script creates `backend/.env` with the native development and test URLs. That file is ignored by Git, contains only application-role credentials, and must remain uncommitted. An existing `backend/.env` is preserved for deliberate local configuration. The setup exports the URLs for its own process, runs Alembic `upgrade head`, verifies `current`, and runs the migration drift check. The expected development head is `0005_context_privacy` in schema `public`.
 
 ## 4. Migrate and run the backend
 
@@ -124,12 +124,12 @@ Set-Location backend
 .\.venv\Scripts\python.exe -m alembic check
 ```
 
-`current` must report `0001_evidence_ledger (head)`. This migration creates `repositories`, `scans`, `repo_files`, and `evidence_items` in the development database's `public` schema. If `backend/.env` is intentionally absent, set `DATABASE_URL` in the current process before running Alembic.
+`current` must report `0005_context_privacy (head)`. The ordered revisions create the evidence ledger, job/context-import state, reports, matches, scores, and claims, then harden repository identity and resume-import privacy in the development database's `public` schema. If `backend/.env` is intentionally absent, set `DATABASE_URL` in the current process before running Alembic.
 
 Run the API from the same directory after migration:
 
 ```powershell
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --loop app.core.event_loop:selector_event_loop
 ```
 
 The application never calls `create_all` and never runs migrations during startup. Migration is an explicit development, CI, and deployment step. `/api/v1/health/live` checks the process only; `/api/v1/health/ready` performs a bounded database connectivity check and returns the safe `NOT_READY` response when PostgreSQL is unavailable.
@@ -144,7 +144,7 @@ Set-Location backend
 .\.venv\Scripts\python.exe -m alembic upgrade head
 ```
 
-Review generated SQL, constraint names, downgrade order, and data-compatibility requirements before accepting a revision. Use downgrades only against disposable local/test data; production rollback should normally use a reviewed forward repair migration.
+Review generated SQL, constraint names, downgrade order, and data-compatibility requirements before accepting a revision. Use downgrades only against disposable local/test data; production rollback should normally use a reviewed forward repair migration. The `0005_context_privacy` downgrade fails before changing the schema when privacy-minimized resume imports exist because their deliberately absent full-document hash/count cannot be reconstructed. The `0004_repo_identity` downgrade likewise fails before changing indexes when resolved repositories share a URL or normalized alias that the older global uniqueness rules cannot represent. Reconcile or remove the explicitly identified incompatible rows before retrying; do not invent privacy metadata or silently discard repository identity.
 
 ## 5. Run database integration tests
 
@@ -218,7 +218,7 @@ Then verify:
 
 - the service status is `Running` and `pg_isready` accepts connections on `localhost:5432`;
 - the SQL identity query reports database `skillproof`, schema `public`, and user `skillproof`;
-- `.\.venv\Scripts\python.exe -m alembic upgrade head` succeeds and `current` reports `0001_evidence_ledger (head)`;
+- `.\.venv\Scripts\python.exe -m alembic upgrade head` succeeds and `current` reports `0005_context_privacy (head)`;
 - backend unit, repository, migration, and API tests pass against `skillproof_test`, never `skillproof`;
 - API state survives an API-process restart while the Windows PostgreSQL service remains available;
 - readiness becomes unavailable when PostgreSQL is stopped while liveness remains process-only; and
@@ -238,9 +238,8 @@ This permanently deletes all local application and test data. Stop the API and t
 
 ## 8. Current limitations
 
-- The PostgreSQL/API foundation does not yet retrieve GitHub content or execute detector rules. Its coordinator seam records an explicit safe terminal failure rather than fabricating evidence; live ingestion remains a later Sprint 1 increment.
 - The v1 scan coordinator is in-process and not durable across API restarts; reconciliation records interruption rather than resuming work.
-- This increment persists the repository-to-evidence slice only. Job parsing, matching, reports, scores, and claims require later migrations.
+- The restricted context-import implementation is experimental and disabled by default; full resumes remain process-local previews and remote MCP is deferred.
 - Authentication, private repositories, row-level security, replicas, backups, point-in-time recovery, connection proxies, and production pool sizing are not configured by the native local setup or optional Compose fallback.
 - Native application-role and Compose passwords are intentionally low-value local examples. Never reuse them outside a developer workstation or CI sandbox, and never store the PostgreSQL administrator password in `backend/.env`.
 - Major PostgreSQL upgrades require an explicit backup/restore or `pg_upgrade` procedure; replacing the Windows service or changing a container image major is not an ordinary restart.

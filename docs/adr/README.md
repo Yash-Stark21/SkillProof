@@ -8,7 +8,7 @@ status: active
 phase: inception
 owner: solo-developer
 created: 2026-07-15
-updated: 2026-07-16
+updated: 2026-07-26
 tags: [skillproof, architecture, adr]
 ---
 
@@ -27,6 +27,8 @@ This map is the entry point for SkillProof's Architecture Decision Records. ADRs
 | `ADR-005` | [[adr/ADR-005-in-process-v1-scanning]] | Accepted | Background execution |
 | `ADR-006` | [[adr/ADR-006-defer-auth-workers-microservices]] | Accepted | MVP architecture boundary |
 | `ADR-007` | [[adr/ADR-007-adopt-vue-javascript-client]] | Accepted | Vue/plain-JavaScript client stack |
+| `ADR-008` | [[adr/ADR-008-adopt-mcp-as-a-constrained-protocol-adapter]] | Accepted | Local Codex tool/resource boundary |
+| `ADR-009` | [[adr/ADR-009-restrict-mcp-context-imports-and-resume-persistence]] | Accepted | Context-import trust and resume privacy |
 
 ## Lifecycle and statuses
 

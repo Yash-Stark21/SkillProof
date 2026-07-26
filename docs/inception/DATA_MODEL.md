@@ -8,7 +8,7 @@ status: approved
 phase: inception
 owner: solo-developer
 created: 2026-07-15
-updated: 2026-07-19
+updated: 2026-07-26
 tags:
   - skillproof
   - inception
@@ -19,8 +19,8 @@ tags:
 # SkillProof Data Model
 
 **Status:** Accepted for MVP implementation<br>
-**Target schema baseline:** `0.1`<br>
-**Delivered migration head:** `0001_evidence_ledger`<br>
+**Target schema baseline:** `0.5`<br>
+**Delivered migration head:** `0005_context_privacy` (`0005_context_import_privacy_hardening.py`)<br>
 **Database:** PostgreSQL with SQLAlchemy 2 async sessions and Alembic migrations
 
 ## 1. Modeling principles
@@ -51,13 +51,15 @@ erDiagram
     MATCH_REPORT ||--o{ GENERATED_CLAIM : produces
     GENERATED_CLAIM ||--|{ CLAIM_EVIDENCE : must_have
     EVIDENCE_ITEM ||--o{ CLAIM_EVIDENCE : supports
+    JOB_DESCRIPTION o|--o| CONTEXT_IMPORT : imported_from
+    CONTEXT_IMPORT ||--o{ RESUME_SNIPPET : contains
 ```
 
 `SkillMatchEvidence` is an association needed to explain awarded matches. It is auxiliary to the Phase 1 core-entity list but is not optional in implementation.
 
 ### 2.1 Staged schema delivery
 
-The relationship overview is the approved MVP target, not a claim that every table exists in the first migration. Revision `0001_evidence_ledger` implements only `repositories`, `scans`, `repo_files`, and `evidence_items`, which is the minimum repository-to-evidence vertical slice. Sections 4.5 through 4.11 remain forward design for later additive migrations covering job parsing, matching, reports, scores, and claims.
+The relationship overview is delivered through five ordered migrations. Revision `0001_evidence_ledger` implements `repositories`, `scans`, `repo_files`, and `evidence_items`. Revision `0002_job_context_imports` adds `job_descriptions`, `job_skills`, `context_imports`, and `resume_snippets` for deterministic correction and the disabled-by-default import feature. Revision `0003_reports_and_claims` adds `match_reports`, `skill_matches`, `skill_match_evidence`, `generated_claims`, and `claim_evidence`. Revision `0004_repo_identity` replaces name-wide repository uniqueness with partial uniqueness for unresolved aliases so a stable provider ID can safely reconcile renames, transfers, and reused names. Revision `0005_context_privacy` makes the import hash/count nullable and enforces that they remain required for jobs but null for resume provenance.
 
 All workflow categories in the delivered slice use readable `VARCHAR` columns with named `CHECK` constraints rather than native PostgreSQL enum types. UUIDv4 identifiers are generated in the application, and all schema creation/change occurs through Alembic.
 
@@ -102,12 +104,12 @@ All timestamps are `TIMESTAMPTZ` in UTC. Unless noted otherwise, foreign keys us
 
 Constraints and indexes:
 
-- Unique `(provider, normalized_owner, normalized_name)`.
-- Unique `(provider, canonical_url)`.
+- Unique `(provider, normalized_owner, normalized_name)` only while `provider_repository_id IS NULL`.
+- Unique `(provider, canonical_url)` only while `provider_repository_id IS NULL`.
 - Unique `(provider, provider_repository_id)` when provider ID is not null.
 - Canonical API identity is `provider:normalized_owner/normalized_name`.
 
-Repository renames are resolved by provider ID when available; historical scans keep their commit and the repository identity observed for their evidence serialization.
+Name-keyed rows are provisional aliases. Resolution is serialized by a transaction-scoped advisory lock on the positive provider ID, then the scan is attached to the existing or newly stabilized provider-ID row. This permits two resolved provider identities to have observed the same name at different times while historical scans keep their immutable repository snapshot and commit.
 
 ### 4.2 `scans`
 
@@ -125,7 +127,7 @@ Repository renames are resolved by provider ID when available; historical scans 
 | `evidence_contract_version` | VARCHAR(16) | Required; initial value `0.1` |
 | `scan_policy_version` | VARCHAR(16) | Required |
 | `scan_policy_snapshot` | JSONB | Required validated copy of all numeric policy limits |
-| `scan_policy_observations` | JSONB | Required validated request/tree/file/byte/concurrency counters |
+| `scan_policy_observations` | JSONB | Required validated request/tree/file/byte/concurrency, manifest/Python-parse-failure, and retained-evidence counters |
 | `coverage_state` | `coverage_state`, nullable | Present only for completed status |
 | `coverage_reasons` | JSONB | Required array of approved reason-code strings; default `[]` |
 | `files_discovered` | INTEGER | Required nonnegative; default `0` |
@@ -148,7 +150,7 @@ State checks:
 
 Terminal scan input/version columns and coverage are immutable. A retry is a new row.
 
-Scan-policy `0.1` snapshots 50 GitHub requests, 10,000 evaluated tree entries, 40 file blobs, 256 KiB per file, 5 MiB aggregate file bytes, concurrency 5, and a 10-second outbound timeout. `scan_policy_observations` records the corresponding observed counters so every partial reason is explainable.
+Scan-policy `0.1` snapshots 50 GitHub requests, 10,000 evaluated tree entries, 40 file blobs, 256 KiB per file, 5 MiB aggregate file bytes, 1,000 evidence items, concurrency 5, and a 10-second outbound timeout. `scan_policy_observations` records `github_requests`, `tree_entries`, `file_blobs`, `largest_file_bytes`, `total_file_bytes`, `manifest_parse_failures`, `python_ast_parse_failures`, retained `evidence_items`, and `maximum_concurrency` so every bounded or parse-partial result is explainable. Eligible downloaded content that cannot be decoded deterministically is separately represented by the `eligible_file_not_text` coverage reason.
 
 ### 4.3 `repo_files`
 
@@ -163,6 +165,8 @@ Scan-policy `0.1` snapshots 50 GitHub requests, 10,000 evaluated tree entries, 4
 | `inspected` | BOOLEAN | Required |
 | `skip_reason` | VARCHAR(64), nullable | Required when an enumerated file is not inspected |
 | `content_hash` | CHAR(64), nullable | SHA-256 hex of the exact inspected file bytes |
+
+Git tree mode is validated before this row is built. Regular modes `100644`/`100755` may become inspected rows; a `120000` symlink becomes an uninspected `purpose=other`, `skip_reason=symlink_file` row without fetching its target bytes. Missing/unknown modes fail before ledger persistence. Parser-unsupported manifests similarly use `skip_reason=unsupported_manifest_type`.
 | `created_at` | TIMESTAMPTZ | Required |
 
 Constraints:
@@ -254,7 +258,7 @@ Unique `(job_description_id, revision, canonical_skill_id, requirement)`. Old re
 | `warnings` | JSONB | Required array of stable warning codes |
 | `created_at` | TIMESTAMPTZ | Required |
 
-Reports are immutable. A report from partial coverage includes `PARTIAL_SCAN` and does not classify unobserved requirements as definitively missing. At least one coverage class is non-null. When both classes exist, Job Fit weights required/preferred coverage 80/20; when only one exists, that class supplies 100%.
+Reports are immutable. A report from partial coverage includes `PARTIAL_SCAN` and does not classify unobserved requirements as definitively missing. Complete coverage permits `missing` only when the detector version recorded on the scan declares the canonical skill; unsupported skills and unknown detector versions remain `unverified`. At least one coverage class is non-null. When both classes exist, Job Fit weights required/preferred coverage 80/20; when only one exists, that class supplies 100%.
 
 No combined score column is permitted.
 
@@ -311,6 +315,33 @@ The application does not insert a claim row by itself. The claim service writes 
 
 The evidence must belong to the claim report's scan and be claim-eligible. Evidence-row deletion is restricted. Claim-evidence links may be removed only through the claim service; removing or invalidating the final qualifying link atomically transitions the claim to `invalidated`, so it is excluded from usable output while history remains auditable.
 
+### 4.12 `context_imports`
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `id` | UUID | Primary key |
+| `kind` | VARCHAR(32) | `job_description` or `resume` |
+| `source_id` | VARCHAR(64) | Required administrator-configured source ID |
+| `resource_uri` | TEXT | Required allowlisted resource URI |
+| `content_hash` | CHAR(64), nullable | Job imports only: SHA-256 of the complete sanitized job text; always null for resume provenance |
+| `character_count` | INTEGER, nullable | Job imports only: 50..20,000 sanitized characters; always null for resume provenance |
+| `job_description_id` | UUID, nullable | Unique FK to `job_descriptions.id`; present only for a job import |
+| `retrieved_at` | TIMESTAMPTZ | Required |
+
+The row stores import provenance, not full resume content. A `job_description` import has exactly one linked job description whose `text` holds the sanitized 50–20,000-character input and requires its sanitized hash/count. A `resume` import has no job-description link and requires `content_hash` and `character_count` to be null; it retains only source ID, resource URI, retrieval time, and its explicitly selected snippets.
+
+### 4.13 `resume_snippets`
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `id` | UUID | Primary key |
+| `context_import_id` | UUID | FK to `context_imports.id`, indexed |
+| `text` | TEXT | Required redacted snippet; 1..2,000 characters |
+| `content_hash` | CHAR(64) | SHA-256 of the stored snippet |
+| `created_at` | TIMESTAMPTZ | Required |
+
+The service accepts at most 20 one-based inclusive selections, caps their aggregate stored text at 2,000 characters, and rejects any union that covers every nonblank normalized line. The complete resume is held only in a 15-minute in-process preview and has no table or durable column. Snippets derive source ID, resource URI, and the preview's original retrieval time through `context_imports`.
+
 ## 5. Cross-entity invariants
 
 These checks belong in domain services and integration tests; database foreign keys/checks enforce the portions expressible locally.
@@ -325,6 +356,9 @@ These checks belong in domain services and integration tests; database foreign k
 8. README-only/low-confidence evidence can be displayed but cannot award a match or support a claim.
 9. Partial coverage propagates to reports and prevents unsupported observations from becoming definitive absence.
 10. Job Fit and Portfolio Quality have independent values and version fields; no aggregate is persisted.
+11. Every context import references one configured source and allowlisted URI; request data never defines process or connection configuration.
+12. Imported text is redacted before hashing or persistence. A job import is unconfirmed until the user confirms its corrected revision.
+13. A resume import stores no complete resume text, full-document hash, or full-document character count; only a proper subset of explicitly selected nonblank lines, snippet hashes, source ID, resource URI, and the preview's original retrieval time are durable.
 
 ## 6. Transaction boundaries
 
@@ -332,15 +366,20 @@ These checks belong in domain services and integration tests; database foreign k
 - **Run scan:** commit the running transition in a short transaction; perform network retrieval outside a write transaction; write the bounded file inventory, validated evidence, and completed state atomically in one final unit of work.
 - **Fail scan persistence:** roll back the final unit completely, then write the safe failed state through a fresh session/transaction so partial evidence never appears complete.
 - **Correct job skills:** lock the job-description row, compare expected revision, increment, insert the full new skill set, set confirmed revision, commit atomically.
+- **Import job context:** read and redact outside the write transaction; atomically insert the job, parsed revision, and one provenance row. The revision remains unconfirmed.
+- **Persist resume snippets:** consume the non-expired preview under the in-process lock before validating and writing, giving the token at-most-once semantics even across concurrent requests; atomically insert one resume provenance row and its snippets. A validation/write failure leaves no durable partial import and intentionally requires a fresh preview.
 - **Create report:** read one completed scan and one confirmed job revision; calculate; insert report, matches, evidence links, claims, and claim links in one transaction.
 - A failed transaction produces no partially supported claim or report.
 
 ## 7. Migration and test strategy
 
 - Alembic revision `0001_evidence_ledger` creates the four delivered tables, their `VARCHAR + CHECK` workflow constraints, foreign keys, uniqueness rules, and indexes in dependency order. Downgrade removes this slice in reverse order for disposable local/test use.
-- Job-description, match, report, and claim tables are introduced only by later additive revisions after their vertical slices are implemented.
+- Alembic revision `0002_job_context_imports` adds job descriptions, immutable skill revisions, context-import provenance, and privacy-minimized resume snippets; it does not add matching/report state.
+- Alembic revision `0003_reports_and_claims` adds immutable reports, matches, score snapshots, evidence associations, and evidence-backed claims.
+- Alembic revision `0004_repo_identity` replaces global name/URL uniqueness with partial unique indexes for unresolved repository aliases while retaining unique stable provider IDs.
+- Alembic revision `0005_context_privacy` removes full-resume fingerprints by making import hash/count nullable and enforcing kind-specific job/resume field consistency.
 - CI creates an empty PostgreSQL database, upgrades from base to head, validates schema, and runs the integration suite. A second check upgrades from the previous release head when one exists.
-- The `0001` model/integration tests cover lifecycle checks, repository-upsert races and uniqueness, delete restrictions, file/hash invariants, semantic evidence deduplication, cross-scan rejection, immutable scan identity, and final-unit rollback. Later slices add revision, report, claim, and scoring tests with their migrations.
+- The `0001` model/integration tests cover lifecycle checks, repository-upsert races and uniqueness, delete restrictions, file/hash invariants, semantic evidence deduplication, cross-scan rejection, immutable scan identity, and final-unit rollback. The `0002` tests add job revision/confirmation, import provenance, and snippet bounds. The `0003` tests cover report preconditions, independent scores, partial coverage, evidence associations, and claim qualification. The `0004` tests cover provisional-name upserts, provider-ID reconciliation, rename/transfer/name-reuse cases, and immutable scan snapshots. The `0005` tests enforce job hash/count retention and “full resume text/hash/count never persisted.”
 - No application startup path calls `create_all`; all environment schemas are migration-managed.
 
 ## Related notes
