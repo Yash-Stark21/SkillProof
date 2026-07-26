@@ -1,0 +1,4 @@
+# Golden-corpus manifests hash exact repository bytes. Keep those bytes stable
+# across Windows and Unix checkouts so Git's CRLF conversion cannot invalidate
+# the fail-closed Playwright fixture.
+tests/fixtures/golden/** text eol=lf

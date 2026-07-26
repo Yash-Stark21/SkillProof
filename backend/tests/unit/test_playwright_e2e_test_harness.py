@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 import httpx
@@ -18,6 +19,29 @@ GOLDEN_MANIFEST = (
     PROJECT_ROOT / "tests" / "fixtures" / "golden" / "positive_fastapi" / "manifest.json"
 )
 COMMIT_SHA = "1" * 40
+
+
+def test_golden_fixture_checkout_is_forced_to_lf() -> None:
+    fixture_paths = [
+        "tests/fixtures/golden/positive_fastapi/manifest.json",
+        "tests/fixtures/golden/positive_fastapi/repo/README.md",
+        "tests/fixtures/golden/positive_fastapi/repo/app/main.py",
+        "tests/fixtures/golden/positive_fastapi/repo/pyproject.toml",
+        "tests/fixtures/golden/positive_fastapi/repo/tests/test_main.py",
+    ]
+    result = subprocess.run(
+        ["git", "check-attr", "text", "eol", "--", *fixture_paths],
+        cwd=PROJECT_ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    reported = set(result.stdout.splitlines())
+    assert len(reported) == len(fixture_paths) * 2
+    for path in fixture_paths:
+        assert f"{path}: text: set" in reported
+        assert f"{path}: eol: lf" in reported
 
 
 @pytest.mark.asyncio
