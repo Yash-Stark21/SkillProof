@@ -18,7 +18,27 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 GOLDEN_MANIFEST = (
     PROJECT_ROOT / "tests" / "fixtures" / "golden" / "positive_fastapi" / "manifest.json"
 )
+CI_WORKFLOW = PROJECT_ROOT / ".github" / "workflows" / "ci.yml"
 COMMIT_SHA = "1" * 40
+
+
+def test_windows_ci_owns_backend_for_the_entire_playwright_step() -> None:
+    workflow = CI_WORKFLOW.read_text(encoding="utf-8")
+    _, separator, tail = workflow.partition(
+        "      - name: Run guarded repository journey\n"
+    )
+    assert separator
+    journey_step, separator, _ = tail.partition(
+        "      - name: Upload E2E diagnostics\n"
+    )
+    assert separator
+
+    assert "Start-Process python" in journey_step
+    assert "& npm.cmd run test:e2e" in journey_step
+    assert "finally {" in journey_step
+    assert "Stop-Process -Id $backend.Id" in journey_step
+    assert "SKILLPROOF_E2E_BACKEND_PID" not in workflow
+    assert "- name: Stop guarded acceptance backend" not in workflow
 
 
 def test_golden_fixture_checkout_is_forced_to_lf() -> None:
