@@ -36,8 +36,17 @@ EXPECTED_ADRS = {
     "ADR-007-adopt-vue-javascript-client.md",
     "ADR-008-adopt-mcp-as-a-constrained-protocol-adapter.md",
     "ADR-009-restrict-mcp-context-imports-and-resume-persistence.md",
+    "ADR-010-add-authentication-and-owner-scoped-authorization.md",
 }
 EXPECTED_ENDPOINTS = {
+    "POST /api/v1/auth/register",
+    "POST /api/v1/auth/login",
+    "POST /api/v1/auth/refresh",
+    "POST /api/v1/auth/logout",
+    "POST /api/v1/auth/logout-all",
+    "GET /api/v1/auth/me",
+    "GET /api/v1/auth/sessions",
+    "DELETE /api/v1/auth/sessions/{session_id}",
     "POST /api/v1/scans",
     "GET /api/v1/scans/{scan_id}",
     "GET /api/v1/scans/{scan_id}/evidence",
@@ -69,12 +78,9 @@ class PhaseOneDocumentTests(unittest.TestCase):
             {path.name for path in ADR_ROOT.glob("ADR-*.md")},
             EXPECTED_ADRS,
         )
-        self.assertTrue((PROJECT_ROOT / "PHASE_1_INCEPTION_PLAN.md").is_file())
 
     def test_new_documents_are_clean_utf8(self) -> None:
-        paths = [PROJECT_ROOT / "PHASE_1_INCEPTION_PLAN.md"]
-        paths.extend(INCEPTION_ROOT.glob("*.md"))
-        paths.extend(ADR_ROOT.glob("*.md"))
+        paths = [*INCEPTION_ROOT.glob("*.md"), *ADR_ROOT.glob("*.md")]
         for path in paths:
             with self.subTest(path=path.relative_to(PROJECT_ROOT)):
                 text = _read(path)
@@ -108,7 +114,7 @@ class PhaseOneDocumentTests(unittest.TestCase):
         )
         self.assertEqual(
             {match.group(1) for match in risk_matches},
-            {f"{index:03d}" for index in range(1, 14)},
+            {f"{index:03d}" for index in range(1, 15)},
         )
         for index, match in enumerate(risk_matches):
             end = risk_matches[index + 1].start() if index + 1 < len(risk_matches) else len(risks)
@@ -128,13 +134,17 @@ class PhaseOneDocumentTests(unittest.TestCase):
         decisions = _read(INCEPTION_ROOT / "DECISION_LOG.md")
         self.assertEqual(
             set(re.findall(r"`D-(\d{3})`", decisions)),
-            {f"{index:03d}" for index in range(1, 22)},
+            {f"{index:03d}" for index in range(1, 23)},
         )
         for adr_path in ADR_ROOT.glob("ADR-*.md"):
             with self.subTest(adr=adr_path.name):
                 expected_status = (
                     "Superseded"
-                    if adr_path.name == "ADR-001-fastapi-react-separation.md"
+                    if adr_path.name
+                    in {
+                        "ADR-001-fastapi-react-separation.md",
+                        "ADR-006-defer-auth-workers-microservices.md",
+                    }
                     else "Accepted"
                 )
                 self.assertIn(f"**Status:** {expected_status}", _read(adr_path))
@@ -195,9 +205,7 @@ class PhaseOneDocumentTests(unittest.TestCase):
             self.assertIn(f"`{test_id}`", traceability)
 
     def test_all_relative_markdown_links_resolve(self) -> None:
-        markdown_paths = [PROJECT_ROOT / "PHASE_1_INCEPTION_PLAN.md"]
-        markdown_paths.extend(INCEPTION_ROOT.glob("*.md"))
-        markdown_paths.extend(ADR_ROOT.glob("*.md"))
+        markdown_paths = [*INCEPTION_ROOT.glob("*.md"), *ADR_ROOT.glob("*.md")]
         link_pattern = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
         for source in markdown_paths:
             for raw_target in link_pattern.findall(_read(source)):

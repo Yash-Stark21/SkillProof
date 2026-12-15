@@ -10,7 +10,13 @@ from uuid import UUID
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.dependencies import get_context_import_service, get_job_service
+from app.api.auth import get_current_principal
+from app.api.dependencies import (
+    get_auth_verifier_service,
+    get_context_import_service,
+    get_job_service,
+)
+from app.domain.auth import AuthPrincipal
 from app.main import create_app
 from app.schemas.context import (
     ContextResourcePageResponse,
@@ -98,7 +104,7 @@ class FakeJobService:
         return _job()
 
     async def get_job_description(
-        self, job_description_id: UUID
+        self, job_description_id: UUID, *, principal: AuthPrincipal | None = None
     ) -> JobDescriptionResponse:
         self.calls.append(("get", {"job_description_id": job_description_id}))
         return _job()
@@ -162,6 +168,7 @@ class FakeContextImportService:
         *,
         preview_id: UUID,
         selections: list[tuple[int, int]],
+        principal: AuthPrincipal | None = None,
     ) -> list[ResumeSnippetResponse]:
         self.calls.append(
             (
@@ -207,13 +214,32 @@ def client(
     test_client.close()
 
 
+def _principal() -> AuthPrincipal:
+    return AuthPrincipal(
+        user_id=UUID("11111111-1111-1111-1111-111111111111"),
+        email="alice@example.com",
+        role="user",
+        session_id=UUID("22222222-2222-2222-2222-222222222222"),
+        family_id=UUID("33333333-3333-3333-3333-333333333333"),
+    )
+
+
 def _context_client(
     fake_context_service: FakeContextImportService,
     *,
     peer_host: str,
     fake_job_service: FakeJobService | None = None,
+    authenticated: bool = True,
 ) -> TestClient:
     application = create_app()
+    if authenticated:
+        application.dependency_overrides[get_current_principal] = _principal
+    else:
+        class UnconfiguredAuth:
+            async def authenticate_access_token(self, token: str) -> AuthPrincipal:
+                raise AssertionError("not called when header is absent")
+
+        application.dependency_overrides[get_auth_verifier_service] = lambda: UnconfiguredAuth()
     if fake_job_service is not None:
         application.dependency_overrides[get_job_service] = lambda: fake_job_service
     application.dependency_overrides[get_context_import_service] = (
@@ -419,3 +445,28 @@ def test_job_description_length_validation_uses_standard_envelope(
     assert response.status_code == 422
     assert response.json()["code"] == "VALIDATION_ERROR"
     assert response.json()["request_id"] == response.headers["x-request-id"]
+
+
+def test_job_and_context_routes_require_authentication_on_loopback(
+    fake_context_service: FakeContextImportService,
+    fake_job_service: FakeJobService,
+) -> None:
+    unauthenticated = _context_client(
+        fake_context_service,
+        peer_host="127.0.0.1",
+        fake_job_service=fake_job_service,
+        authenticated=False,
+    )
+    try:
+        for method, path, kwargs in [
+            ("POST", "/api/v1/job-descriptions", {"json": {"text": "x" * 60}}),
+            ("GET", f"/api/v1/job-descriptions/{JOB_ID}", {}),
+            ("GET", "/api/v1/context-sources", {}),
+            ("POST", "/api/v1/resume-contexts/preview", {"json": {"source_id": "a", "resource_uri": "docs://a/b"}}),
+        ]:
+            resp = unauthenticated.request(method, path, **kwargs)
+            assert resp.status_code == 401
+            assert resp.json()["code"] == "AUTH_REQUIRED"
+            assert resp.headers["www-authenticate"] == "Bearer"
+    finally:
+        unauthenticated.close()

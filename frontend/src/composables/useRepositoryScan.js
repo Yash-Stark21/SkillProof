@@ -178,6 +178,14 @@ export function useRepositoryScan() {
     selectedEvidenceId.value = id
   }
 
+  function resetSession() {
+    beginRun()
+    resetResult()
+    repositoryUrl.value = ''
+    source.value = null
+    isSubmitting.value = false
+  }
+
   async function retryLastAction() {
     const stage = retryStage.value
 
@@ -218,5 +226,6 @@ export function useRepositoryScan() {
     showDemo,
     selectEvidence,
     retryLastAction,
+    resetSession,
   }
 }

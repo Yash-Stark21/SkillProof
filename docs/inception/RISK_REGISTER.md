@@ -8,7 +8,7 @@ status: active
 phase: inception
 owner: solo-developer
 created: 2026-07-15
-updated: 2026-07-26
+updated: 2026-12-16
 tags:
   - skillproof
   - inception
@@ -197,6 +197,19 @@ Probability is `Unlikely` (less than 25%), `Possible` (25–60%), or `Likely` (g
 - **Detection signal:** A non-loopback or proxy-rewritten request succeeds, a source/prefix feeds an undeclared endpoint purpose, imported text changes tool behavior, an unadvertised/mismatched/traversal URI is read, oversized metadata/pages/parts bypass limits, source output leaks, a preview exceeds capacity or survives monotonic expiry/restart/consumption, a preview response is cacheable, the complete line set is accepted, retrieval time changes at save, or complete resume text/hash/count appears in PostgreSQL or logs.
 - **Response:** Keep or return the feature to disabled, terminate the source operation, remove any improperly retained material where possible, add the exact adversarial fixture, and require a fresh privacy/security review before activation.
 - **Residual risk:** Pattern redaction cannot identify every sensitive value and an administrator can configure an unsafe local process; source configuration and snippet selection remain trusted human actions.
+
+## `R-014` — Credential, session-replay, or cross-user authorization bypass
+
+- **Probability:** Possible
+- **Impact:** Critical
+- **Owner:** Security and backend
+- **Status:** Controlled — authentication, session rotation, and IDOR gates required
+- **Linked requirements:** [`FR-05`, `FR-07`, `FR-10`, `NFR-05`, `NFR-09`](REQUIREMENTS.md)
+- **Linked spike:** No separate spike; `ADR-010` crypto, session-replay, owner-isolation, and migration tests are release gates.
+- **Mitigation:** Hash passwords with Argon2id and equalize unknown-email login work; sign short-lived HS256 JWTs with pinned algorithm, issuer, audience, and ≥32-byte secret; validate active `user_sessions` rows on every authenticated request; store only SHA-256 refresh-token hashes; rotate refresh tokens under `SELECT ... FOR UPDATE` and revoke the entire session family on replay; enforce bounded sliding-window rate limits on `/auth/register`, `/login`, and `/refresh`; fail closed (`401`) on malformed/revoked tokens even on optional-auth `/scans`; verify owner/admin access before `409` checks or one-shot `ResumePreviewStore` consumption; and return `404` on cross-owner probes.
+- **Detection signal:** A non-owner reads or mutates another user's job, report, owned scan, or resume preview; a replayed refresh token succeeds; a logged-out JWT remains accepted; a malformed bearer header downgrades to anonymous on `/scans`; or mass-assignment sets `role=admin`.
+- **Response:** Revoke affected session families, rotate `AUTH_JWT_SECRET` if token signing integrity is suspected, add the reproducing security test, and block release until all auth and isolation tests pass.
+- **Residual risk:** Compromised client devices can hold valid tokens until expiry or explicit revocation; in-process rate limiting resets on process restart and does not coordinate across multiple instances.
 
 ## Review cadence and escalation
 

@@ -7,6 +7,7 @@ from collections.abc import Iterable
 from sqlalchemy import CheckConstraint, DateTime, Enum, ForeignKey, Index, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 
+from app.db.auth_models import User, UserSession
 from app.db.base import Base
 from app.db.context_models import ContextImport, JobDescription, JobSkill, ResumeSnippet
 from app.db.models import EvidenceItem, RepoFile, Repository, Scan
@@ -44,6 +45,8 @@ def _check_sql(table: object) -> str:
 
 def test_metadata_declares_evidence_context_and_report_tables() -> None:
     assert set(Base.metadata.tables) == {
+        "users",
+        "user_sessions",
         "repositories",
         "scans",
         "repo_files",
@@ -58,6 +61,8 @@ def test_metadata_declares_evidence_context_and_report_tables() -> None:
         "generated_claims",
         "claim_evidence",
     }
+    assert User.__table__.name == "users"
+    assert UserSession.__table__.name == "user_sessions"
     assert Repository.__table__.name == "repositories"
     assert Scan.__table__.name == "scans"
     assert RepoFile.__table__.name == "repo_files"
@@ -229,6 +234,31 @@ def test_provenance_foreign_keys_are_restrictive() -> None:
         next(iter(EvidenceItem.__table__.c.repo_file_id.foreign_keys)),
     ]
     assert all(foreign_key.ondelete == "RESTRICT" for foreign_key in foreign_keys)
+
+
+def test_auth_tables_and_owner_foreign_keys_follow_metadata_invariants() -> None:
+    assert frozenset({"email"}) in _unique_column_sets(User.__table__)
+    assert frozenset({"refresh_token_hash"}) in _unique_column_sets(UserSession.__table__)
+    user_checks = _check_sql(User.__table__)
+    assert "lower(email)" in user_checks
+    assert "'user', 'admin'" in user_checks
+
+    session_checks = _check_sql(UserSession.__table__)
+    assert "expires_at > created_at" in session_checks
+    assert "replaced_by_session_id is null or revoked_at is not null" in session_checks
+
+    for table in (
+        Scan.__table__,
+        JobDescription.__table__,
+        ContextImport.__table__,
+        MatchReport.__table__,
+    ):
+        assert "owner_user_id" in table.columns
+        assert table.c.owner_user_id.nullable is True
+        fk = next(iter(table.c.owner_user_id.foreign_keys))
+        assert fk.target_fullname == "users.id"
+        assert fk.ondelete == "RESTRICT"
+        assert ("owner_user_id",) in _index_column_sets(table)
 
 
 def test_enums_are_readable_constrained_strings_and_timestamps_are_aware() -> None:

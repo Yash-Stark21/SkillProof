@@ -9,7 +9,9 @@ from uuid import UUID
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.dependencies import get_report_service
+from app.api.auth import get_current_principal
+from app.api.dependencies import get_auth_verifier_service, get_report_service
+from app.domain.auth import AuthPrincipal
 from app.main import create_app
 from app.schemas.report import ReportResponse
 
@@ -125,14 +127,26 @@ class FakeReportService:
     get_calls: list[UUID] = field(default_factory=list)
 
     async def create_report(
-        self, *, scan_id: UUID, job_description_id: UUID
+        self, *, scan_id: UUID, job_description_id: UUID, principal: AuthPrincipal
     ) -> ReportResponse:
         self.create_calls.append((scan_id, job_description_id))
         return _report()
 
-    async def get_report(self, report_id: UUID) -> ReportResponse:
+    async def get_report(
+        self, report_id: UUID, *, principal: AuthPrincipal
+    ) -> ReportResponse:
         self.get_calls.append(report_id)
         return _report()
+
+
+def _principal() -> AuthPrincipal:
+    return AuthPrincipal(
+        user_id=UUID("11111111-1111-1111-1111-111111111111"),
+        email="alice@example.com",
+        role="user",
+        session_id=UUID("22222222-2222-2222-2222-222222222222"),
+        family_id=UUID("33333333-3333-3333-3333-333333333333"),
+    )
 
 
 @pytest.fixture
@@ -144,6 +158,7 @@ def fake_report_service() -> FakeReportService:
 def client(fake_report_service: FakeReportService) -> Iterator[TestClient]:
     application = create_app()
     application.dependency_overrides[get_report_service] = lambda: fake_report_service
+    application.dependency_overrides[get_current_principal] = _principal
     test_client = TestClient(application, raise_server_exceptions=False)
     yield test_client
     test_client.close()
@@ -200,3 +215,29 @@ def test_report_request_validation_uses_the_standard_envelope(
     assert response.status_code == 422
     assert response.json()["code"] == "VALIDATION_ERROR"
     assert response.json()["request_id"] == response.headers["x-request-id"]
+
+
+def test_report_routes_require_authentication(
+    fake_report_service: FakeReportService,
+) -> None:
+    class UnconfiguredAuth:
+        async def authenticate_access_token(self, token: str) -> AuthPrincipal:
+            raise AssertionError("not called when header is absent")
+
+    application = create_app()
+    application.dependency_overrides[get_report_service] = lambda: fake_report_service
+    application.dependency_overrides[get_auth_verifier_service] = lambda: UnconfiguredAuth()
+
+    with TestClient(application, raise_server_exceptions=False) as unauth_client:
+        create_resp = unauth_client.post(
+            "/api/v1/reports",
+            json={"scan_id": str(SCAN_ID), "job_description_id": str(JOB_ID)},
+        )
+        assert create_resp.status_code == 401
+        assert create_resp.json()["code"] == "AUTH_REQUIRED"
+        assert create_resp.headers["www-authenticate"] == "Bearer"
+
+        get_resp = unauth_client.get(f"/api/v1/reports/{REPORT_ID}")
+        assert get_resp.status_code == 401
+        assert get_resp.json()["code"] == "AUTH_REQUIRED"
+        assert get_resp.headers["www-authenticate"] == "Bearer"

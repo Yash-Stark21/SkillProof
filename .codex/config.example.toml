@@ -7,6 +7,8 @@ required = true
 command = "<PROJECT_ROOT>\\backend\\.venv\\Scripts\\python.exe"
 args = ["-m", "app.mcp"]
 cwd = "<PROJECT_ROOT>\\backend"
+# Optional: set SKILLPROOF_API_TOKEN to a SkillProof bearer access token if you want
+# MCP-created scans to be owned by your account instead of remaining public/anonymous.
 env = { SKILLPROOF_API_BASE_URL = "http://127.0.0.1:8000/api/v1" }
 startup_timeout_sec = 10
 tool_timeout_sec = 30

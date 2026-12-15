@@ -40,6 +40,7 @@ class JobDescriptionRecord:
     skills: list[JobSkillRecord]
     created_at: datetime
     updated_at: datetime
+    owner_user_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,6 +73,7 @@ class JobContextStore(Protocol):
         taxonomy_version: str,
         skills: list[JobSkillInput],
         import_metadata: ContextImportMetadata | None = None,
+        owner_user_id: UUID | None = None,
     ) -> JobDescriptionRecord: ...
 
     async def get_job_description(
@@ -84,6 +86,8 @@ class JobContextStore(Protocol):
         job_description_id: UUID,
         expected_revision: int,
         skills: list[JobSkillInput],
+        owner_user_id: UUID | None = None,
+        is_admin: bool = False,
     ) -> JobDescriptionRecord | None: ...
 
     async def save_resume_snippets(
@@ -91,6 +95,7 @@ class JobContextStore(Protocol):
         *,
         metadata: ContextImportMetadata,
         snippets: list[str],
+        owner_user_id: UUID | None = None,
     ) -> list[ResumeSnippetRecord]: ...
 
 

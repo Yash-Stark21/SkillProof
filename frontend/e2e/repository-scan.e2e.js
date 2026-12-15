@@ -51,6 +51,16 @@ test('completes a repository scan and exposes exact persisted provenance', async
   page.on('pageerror', (error) => pageErrors.push(error.message))
 
   await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Sign in to SkillProof' })).toBeVisible()
+
+  const testEmail = `e2e-${Date.now()}@example.com`
+  await page.getByTestId('auth-tab-signup').click()
+  await page.getByLabel('Display name (optional)').fill('E2E Reviewer')
+  await page.getByLabel('Email address').fill(testEmail)
+  await page.getByLabel('Password', { exact: true }).fill('correct-horse-battery-staple')
+  await page.getByLabel('Confirm password', { exact: true }).fill('correct-horse-battery-staple')
+  await page.getByTestId('auth-submit').click()
+
   await expect(page.getByRole('heading', { name: 'Inspect your public work' })).toBeVisible()
 
   const createScanResponse = page.waitForResponse(
@@ -94,5 +104,8 @@ test('completes a repository scan and exposes exact persisted provenance', async
   await expect(evidenceDetail.getByText(COMMIT_SHA, { exact: true })).toBeVisible()
   await expect(evidenceDetail.getByText(CONTENT_HASH, { exact: true })).toBeVisible()
   await expect(evidenceDetail.getByText('0.1.0', { exact: true })).toBeVisible()
+
+  await page.getByTestId('logout-button').click()
+  await expect(page.getByRole('heading', { name: 'Sign in to SkillProof' })).toBeVisible()
   expect(pageErrors).toEqual([])
 })

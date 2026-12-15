@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import cast
 from uuid import UUID, uuid4
@@ -9,6 +10,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from app.api.errors import ApiError
+from app.domain.auth import AuthPrincipal
 from app.domain.ports import ScanStore
 from app.domain.records import ScanRecord, StoredEvidenceRecord
 from app.services.scan_service import ScanService
@@ -130,3 +132,51 @@ async def test_exact_evidence_must_belong_to_the_requested_scan() -> None:
 
     assert raised.value.status_code == 404
     assert raised.value.code == "RESOURCE_NOT_FOUND"
+
+
+@pytest.mark.asyncio
+async def test_owned_scan_hides_status_and_evidence_from_non_owners() -> None:
+    owner_id = uuid4()
+    owner = AuthPrincipal(
+        user_id=owner_id,
+        email="alice@example.com",
+        role="user",
+        session_id=uuid4(),
+        family_id=uuid4(),
+    )
+    other = AuthPrincipal(
+        user_id=uuid4(),
+        email="bob@example.com",
+        role="user",
+        session_id=uuid4(),
+        family_id=uuid4(),
+    )
+    admin = AuthPrincipal(
+        user_id=uuid4(),
+        email="admin@example.com",
+        role="admin",
+        session_id=uuid4(),
+        family_id=uuid4(),
+    )
+
+    queued_owned = replace(_scan(status="queued"), owner_user_id=owner_id)
+    service = ScanService(cast(ScanStore, ExactEvidenceStore(scan=queued_owned, evidence=None)))
+
+    for caller in (None, other):
+        with pytest.raises(ApiError) as denied:
+            await service.get_evidence(SCAN_ID, EVIDENCE_ID, principal=caller)
+        assert denied.value.status_code == 404
+        assert denied.value.code == "RESOURCE_NOT_FOUND"
+
+    completed_owned = replace(_scan(status="completed"), owner_user_id=owner_id)
+    completed_service = ScanService(
+        cast(ScanStore, ExactEvidenceStore(scan=completed_owned, evidence=_evidence()))
+    )
+    owner_evidence = await completed_service.get_evidence(
+        SCAN_ID, EVIDENCE_ID, principal=owner
+    )
+    assert owner_evidence.id == EVIDENCE_ID
+    admin_evidence = await completed_service.get_evidence(
+        SCAN_ID, EVIDENCE_ID, principal=admin
+    )
+    assert admin_evidence.id == EVIDENCE_ID

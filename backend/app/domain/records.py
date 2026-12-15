@@ -18,6 +18,7 @@ class ScanAttempt:
     scan_policy_version: str
     scan_policy_snapshot: dict[str, int]
     scan_policy_observations: dict[str, int]
+    owner_user_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,6 +46,7 @@ class ScanRecord:
     created_at: datetime
     started_at: datetime | None
     completed_at: datetime | None
+    owner_user_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)

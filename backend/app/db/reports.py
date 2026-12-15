@@ -72,7 +72,9 @@ class SqlAlchemyReportStore:
             ),
         )
 
-    async def save_report(self, report: ReportRecord) -> None:
+    async def save_report(
+        self, report: ReportRecord, *, actor_is_admin: bool = False
+    ) -> None:
         if any(
             match.awarded != bool(match.evidence_ids)
             for match in report.skill_matches
@@ -120,6 +122,17 @@ class SqlAlchemyReportStore:
                 or job.revision != report.job_description_revision
                 or job.confirmed_revision != report.job_description_revision
                 or job.taxonomy_version != report.taxonomy_version
+                or (
+                    not actor_is_admin
+                    and report.owner_user_id is not None
+                    and (
+                        job.owner_user_id != report.owner_user_id
+                        or (
+                            scan.owner_user_id is not None
+                            and scan.owner_user_id != report.owner_user_id
+                        )
+                    )
+                )
             ):
                 raise ReportPreconditionChangedError
 
@@ -185,6 +198,7 @@ class SqlAlchemyReportStore:
             self.session.add(
                 MatchReport(
                     id=report.id,
+                    owner_user_id=report.owner_user_id,
                     scan_id=report.scan_id,
                     job_description_id=report.job_description_id,
                     job_description_revision=report.job_description_revision,
@@ -379,6 +393,7 @@ class SqlAlchemyReportStore:
             ),
             warnings=tuple(stored.warnings),
             created_at=stored.created_at,
+            owner_user_id=stored.owner_user_id,
         )
 
     async def _job_input(self, job: JobDescription) -> ReportJobInput:
@@ -401,6 +416,7 @@ class SqlAlchemyReportStore:
             revision=job.revision,
             confirmed_revision=job.confirmed_revision,
             taxonomy_version=job.taxonomy_version,
+            owner_user_id=job.owner_user_id,
             skills=tuple(
                 ReportJobSkillInput(
                     id=item.id,
@@ -473,6 +489,7 @@ def _scan_input(scan: Scan | None) -> ReportScanInput | None:
         coverage_state=scan.coverage_state,
         coverage_reasons=tuple(scan.coverage_reasons),
         taxonomy_version=scan.taxonomy_version,
+        owner_user_id=scan.owner_user_id,
     )
 
 

@@ -8,7 +8,7 @@ status: approved
 phase: inception
 owner: solo-developer
 created: 2026-07-15
-updated: 2026-07-26
+updated: 2026-12-16
 tags:
   - skillproof
   - inception
@@ -19,8 +19,8 @@ tags:
 # SkillProof Data Model
 
 **Status:** Accepted for MVP implementation<br>
-**Target schema baseline:** `0.5`<br>
-**Delivered migration head:** `0005_context_privacy` (`0005_context_import_privacy_hardening.py`)<br>
+**Target schema baseline:** `0.6`<br>
+**Delivered migration head:** `0006_auth_layer` (`0006_auth_layer.py`)<br>
 **Database:** PostgreSQL with SQLAlchemy 2 async sessions and Alembic migrations
 
 ## 1. Modeling principles
@@ -378,6 +378,7 @@ These checks belong in domain services and integration tests; database foreign k
 - Alembic revision `0003_reports_and_claims` adds immutable reports, matches, score snapshots, evidence associations, and evidence-backed claims.
 - Alembic revision `0004_repo_identity` replaces global name/URL uniqueness with partial unique indexes for unresolved repository aliases while retaining unique stable provider IDs.
 - Alembic revision `0005_context_privacy` removes full-resume fingerprints by making import hash/count nullable and enforcing kind-specific job/resume field consistency.
+- Alembic revision `0006_auth_layer` adds `users` and `user_sessions` tables plus nullable `owner_user_id` (`ON DELETE RESTRICT`) columns and indexes on `scans`, `job_descriptions`, `context_imports`, and `match_reports`, with online/offline downgrade guards preventing data loss.
 - CI creates an empty PostgreSQL database, upgrades from base to head, validates schema, and runs the integration suite. A second check upgrades from the previous release head when one exists.
 - The `0001` model/integration tests cover lifecycle checks, repository-upsert races and uniqueness, delete restrictions, file/hash invariants, semantic evidence deduplication, cross-scan rejection, immutable scan identity, and final-unit rollback. The `0002` tests add job revision/confirmation, import provenance, and snippet bounds. The `0003` tests cover report preconditions, independent scores, partial coverage, evidence associations, and claim qualification. The `0004` tests cover provisional-name upserts, provider-ID reconciliation, rename/transfer/name-reuse cases, and immutable scan snapshots. The `0005` tests enforce job hash/count retention and “full resume text/hash/count never persisted.”
 - No application startup path calls `create_all`; all environment schemas are migration-managed.

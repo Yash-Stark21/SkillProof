@@ -60,9 +60,15 @@ class MatchReport(Base):
         CheckConstraint("jsonb_typeof(warnings) = 'array'", name="warnings_array"),
         Index("ix_match_reports_scan_id", "scan_id"),
         Index("ix_match_reports_job_description_id", "job_description_id"),
+        Index("ix_match_reports_owner_user_id", "owner_user_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    owner_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
     scan_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("scans.id", ondelete="RESTRICT"),

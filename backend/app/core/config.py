@@ -25,6 +25,46 @@ class Settings(BaseSettings):
         default="[]",
         validation_alias="MCP_CONTEXT_SOURCES_JSON",
     )
+    auth_jwt_secret: str = Field(
+        default="",
+        validation_alias="AUTH_JWT_SECRET",
+    )
+    auth_jwt_issuer: str = Field(
+        default="skillproof",
+        validation_alias="AUTH_JWT_ISSUER",
+    )
+    auth_jwt_audience: str = Field(
+        default="skillproof-api",
+        validation_alias="AUTH_JWT_AUDIENCE",
+    )
+    auth_access_token_ttl_seconds: int = Field(
+        default=900,
+        ge=60,
+        le=3600,
+        validation_alias="AUTH_ACCESS_TOKEN_TTL_SECONDS",
+    )
+    auth_refresh_token_ttl_seconds: int = Field(
+        default=604_800,
+        ge=300,
+        le=2_592_000,
+        validation_alias="AUTH_REFRESH_TOKEN_TTL_SECONDS",
+    )
+    auth_rate_limit_enabled: bool = Field(
+        default=True,
+        validation_alias="AUTH_RATE_LIMIT_ENABLED",
+    )
+    auth_rate_limit_max_attempts: int = Field(
+        default=10,
+        ge=1,
+        le=1000,
+        validation_alias="AUTH_RATE_LIMIT_MAX_ATTEMPTS",
+    )
+    auth_rate_limit_window_seconds: int = Field(
+        default=60,
+        ge=1,
+        le=3600,
+        validation_alias="AUTH_RATE_LIMIT_WINDOW_SECONDS",
+    )
 
     model_config = SettingsConfigDict(
         env_file=_BACKEND_ROOT / ".env",

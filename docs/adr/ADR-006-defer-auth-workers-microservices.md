@@ -4,21 +4,22 @@ aliases:
   - "ADR-006"
   - "Deferred authentication workers and microservices"
 type: adr
-status: accepted
+status: superseded
 adr_id: ADR-006
 phase: inception
 owner: solo-developer
 created: 2026-07-15
-updated: 2026-07-15
+updated: 2026-12-16
 tags: [skillproof, architecture, adr]
 ---
 
 # ADR-006: Defer authentication, durable workers, and microservices
 
-- **Status:** Accepted
+- **Status:** Superseded
 - **Date:** 2026-07-15
 - **Decision owners:** Product and technical lead
 - **Related requirements:** All MVP business and functional requirements
+- **Superseded by:** [[adr/ADR-010-add-authentication-and-owner-scoped-authorization]] (for authentication and owner-scoped authorization; modular-monolith and in-process scanning boundaries remain active)
 
 ## Context
 

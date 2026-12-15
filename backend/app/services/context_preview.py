@@ -14,12 +14,14 @@ RESUME_PREVIEW_TTL = timedelta(minutes=15)
 MAX_RESUME_CHARACTERS = 50_000
 MAX_PERSISTED_SNIPPET_CHARACTERS = 2_000
 MAX_RESUME_PREVIEW_ENTRIES = 32
+MAX_RESUME_PREVIEWS_PER_USER = 8
 MAX_RESUME_PREVIEW_TOTAL_CHARACTERS = 500_000
 
 
 @dataclass(frozen=True, slots=True)
 class ResumePreviewRecord:
     id: UUID
+    owner_user_id: UUID
     source_id: str
     resource_uri: str
     text: str
@@ -54,6 +56,7 @@ class ResumePreviewStore:
         source_id: str,
         resource_uri: str,
         sanitized_text: str,
+        owner_user_id: UUID,
     ) -> ResumePreviewRecord:
         if not sanitized_text.strip():
             raise ValueError("The resume resource is blank.")
@@ -65,6 +68,14 @@ class ResumePreviewStore:
             now = self._clock()
             monotonic_now = self._monotonic_clock()
             self._purge(monotonic_now)
+            user_count = sum(
+                1 for item in self._records.values() if item.owner_user_id == owner_user_id
+            )
+            if user_count >= MAX_RESUME_PREVIEWS_PER_USER:
+                raise ValueError(
+                    "The resume preview cache is at capacity for your account; "
+                    "retry after a preview expires."
+                )
             if (
                 len(self._records) >= MAX_RESUME_PREVIEW_ENTRIES
                 or sum(len(item.text) for item in self._records.values())
@@ -76,6 +87,7 @@ class ResumePreviewStore:
                 )
             record = ResumePreviewRecord(
                 id=uuid4(),
+                owner_user_id=owner_user_id,
                 source_id=source_id,
                 resource_uri=resource_uri,
                 text=sanitized_text,
@@ -92,14 +104,36 @@ class ResumePreviewStore:
             )
         return record
 
-    async def get(self, preview_id: UUID) -> ResumePreviewRecord | None:
+    async def get(
+        self,
+        preview_id: UUID,
+        *,
+        owner_user_id: UUID,
+        is_admin: bool = False,
+    ) -> ResumePreviewRecord | None:
         async with self._lock:
             self._purge(self._monotonic_clock())
-            return self._records.get(preview_id)
+            record = self._records.get(preview_id)
+            if record is None:
+                return None
+            if not is_admin and record.owner_user_id != owner_user_id:
+                return None
+            return record
 
-    async def consume(self, preview_id: UUID) -> ResumePreviewRecord | None:
+    async def consume(
+        self,
+        preview_id: UUID,
+        *,
+        owner_user_id: UUID,
+        is_admin: bool = False,
+    ) -> ResumePreviewRecord | None:
         async with self._lock:
             self._purge(self._monotonic_clock())
+            existing = self._records.get(preview_id)
+            if existing is None:
+                return None
+            if not is_admin and existing.owner_user_id != owner_user_id:
+                return None
             record = self._records.pop(preview_id, None)
             self._cancel_expiry(preview_id)
             return record

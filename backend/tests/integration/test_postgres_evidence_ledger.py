@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, async_sessionmaker, create_a
 from app.api.errors import ApiError
 from app.context.registry import ConfiguredContextSourceRegistry
 from app.core.config import get_settings
+from app.db.auth import SqlAlchemyAuthStore
 from app.db.context_models import (
     ContextImport,
     JobDescription,
@@ -46,6 +47,7 @@ from app.db.report_models import (
 )
 from app.db.reports import SqlAlchemyReportStore
 from app.db.repositories import SqlAlchemyScanRepository
+from app.domain.auth import AuthPrincipal
 from app.domain.ledger import CompletedScanLedger, EvidenceCandidate, FileInventoryRecord
 from app.domain.reports import ReportPreconditionChangedError
 from app.services.context_import import ContextImportService
@@ -694,6 +696,18 @@ async def test_resume_import_persists_only_selected_snippets_and_provenance(
         join_transaction_mode="create_savepoint",
     )
     async with session_factory() as context_session:
+        user = await SqlAlchemyAuthStore(context_session).create_user(
+            email="resume-test@example.com",
+            password_hash="argon2-placeholder-hash",
+            display_name="Resume Tester",
+        )
+        principal = AuthPrincipal(
+            user_id=user.id,
+            email=user.email,
+            role="user",
+            session_id=uuid4(),
+            family_id=uuid4(),
+        )
         store = SqlAlchemyJobContextStore(context_session)
         previews = ResumePreviewStore(clock=lambda: preview_clock[0])
         service = ContextImportService(
@@ -708,22 +722,26 @@ async def test_resume_import_persists_only_selected_snippets_and_provenance(
             source_id=source_id,
             resource_uri=resource_uri,
             sanitized_text=full_preview_text,
+            owner_user_id=user.id,
         )
         with pytest.raises(ApiError, match="complete resume"):
             await service.save_resume_snippets(
                 preview_id=rejected_preview.id,
                 selections=[(1, 1), (2, 2)],
+                principal=principal,
             )
 
         accepted_preview = await previews.create(
             source_id=source_id,
             resource_uri=resource_uri,
             sanitized_text=full_preview_text,
+            owner_user_id=user.id,
         )
         preview_clock[0] += timedelta(minutes=10)
         records = await service.save_resume_snippets(
             preview_id=accepted_preview.id,
             selections=[(1, 1)],
+            principal=principal,
         )
 
     context_row = (

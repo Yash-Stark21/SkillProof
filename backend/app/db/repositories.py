@@ -113,6 +113,7 @@ class SqlAlchemyScanRepository:
             stored_repository = await self._upsert_repository(repository)
             scan = Scan(
                 repository_id=stored_repository.id,
+                owner_user_id=attempt.owner_user_id,
                 repository_snapshot=attempt.repository_snapshot,
                 status="queued",
                 phase="queued",
@@ -243,6 +244,7 @@ def _scan_record(scan: Scan) -> ScanRecord:
         created_at=scan.created_at,
         started_at=scan.started_at,
         completed_at=scan.completed_at,
+        owner_user_id=scan.owner_user_id,
     )
 
 

@@ -7,8 +7,10 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response, status
 
+from app.api.auth import get_current_principal
 from app.api.dependencies import get_context_import_service
 from app.api.local_access import require_loopback_peer
+from app.domain.auth import AuthPrincipal
 from app.schemas.context import (
     ContextImportRequest,
     ContextResourcePageResponse,
@@ -21,7 +23,9 @@ from app.schemas.context import (
 from app.schemas.job import JobDescriptionResponse
 from app.services.context_import import ContextImportService
 
-router = APIRouter(dependencies=[Depends(require_loopback_peer)])
+router = APIRouter(
+    dependencies=[Depends(require_loopback_peer), Depends(get_current_principal)]
+)
 
 
 @router.get("/context-sources", response_model=list[ContextSourceResponse])
@@ -52,12 +56,14 @@ async def import_job_description(
     payload: JobDescriptionImportRequest,
     response: Response,
     service: Annotated[ContextImportService, Depends(get_context_import_service)],
+    principal: Annotated[AuthPrincipal, Depends(get_current_principal)],
 ) -> JobDescriptionResponse:
     job = await service.import_job_description(
         source_id=payload.source_id,
         resource_uri=payload.resource_uri,
         title=payload.title,
         company=payload.company,
+        principal=principal,
     )
     response.headers["Location"] = f"/api/v1/job-descriptions/{job.id}"
     return job
@@ -72,10 +78,12 @@ async def preview_resume_context(
     payload: ContextImportRequest,
     response: Response,
     service: Annotated[ContextImportService, Depends(get_context_import_service)],
+    principal: Annotated[AuthPrincipal, Depends(get_current_principal)],
 ) -> ResumePreviewResponse:
     preview = await service.preview_resume(
         source_id=payload.source_id,
         resource_uri=payload.resource_uri,
+        principal=principal,
     )
     response.headers["Cache-Control"] = "no-store"
     return preview
@@ -90,6 +98,7 @@ async def save_resume_snippets(
     preview_id: UUID,
     payload: ResumeSnippetCreateRequest,
     service: Annotated[ContextImportService, Depends(get_context_import_service)],
+    principal: Annotated[AuthPrincipal, Depends(get_current_principal)],
 ) -> list[ResumeSnippetResponse]:
     return await service.save_resume_snippets(
         preview_id=preview_id,
@@ -97,4 +106,5 @@ async def save_resume_snippets(
             (selection.start_line, selection.end_line)
             for selection in payload.selections
         ],
+        principal=principal,
     )

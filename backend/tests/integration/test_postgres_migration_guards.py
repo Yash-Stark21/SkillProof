@@ -109,7 +109,7 @@ def test_0005_upgrade_scrubs_legacy_resume_fingerprints_without_losing_provenanc
 
     try:
         command.upgrade(config, "head")
-        assert _current_revision(engine) == "0005_context_privacy"
+        assert _current_revision(engine) == "0006_auth_layer"
         with engine.connect() as connection:
             import_row = connection.execute(
                 sa.text(
@@ -197,7 +197,7 @@ def test_0005_downgrade_rejects_privacy_minimized_resume_rows(
     try:
         with pytest.raises(RuntimeError, match="intentionally never persisted"):
             command.downgrade(config, "0004_repo_identity")
-        assert _current_revision(engine) == "0005_context_privacy"
+        assert _current_revision(engine) == "0006_auth_layer"
     finally:
         with engine.begin() as connection:
             connection.execute(
@@ -214,7 +214,7 @@ def test_0005_downgrade_rejects_privacy_minimized_resume_rows(
     command.downgrade(config, "0004_repo_identity")
     assert _current_revision(engine) == "0004_repo_identity"
     command.upgrade(config, "head")
-    assert _current_revision(engine) == "0005_context_privacy"
+    assert _current_revision(engine) == "0006_auth_layer"
 
 
 def test_0004_downgrade_rejects_repository_alias_conflicts(
@@ -265,4 +265,4 @@ def test_0004_downgrade_rejects_repository_alias_conflicts(
     command.downgrade(config, "0003_reports_and_claims")
     assert _current_revision(engine) == "0003_reports_and_claims"
     command.upgrade(config, "head")
-    assert _current_revision(engine) == "0005_context_privacy"
+    assert _current_revision(engine) == "0006_auth_layer"

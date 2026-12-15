@@ -11,11 +11,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api.dependencies import (
+    get_auth_verifier_service,
     get_readiness_service,
     get_scan_coordinator,
     get_scan_service,
 )
 from app.api.errors import ApiError
+from app.domain.auth import AuthPrincipal
 from app.main import create_app
 from app.schemas.scan import EvidencePageResponse, EvidenceResponse, ScanResponse
 from app.services.repository_url import (
@@ -139,7 +141,12 @@ class FakeScanService:
         default_factory=lambda: EvidenceResponse.model_validate(_evidence_item())
     )
 
-    async def create_scan(self, repository_url: str) -> ScanResponse:
+    async def create_scan(
+        self,
+        repository_url: str,
+        *,
+        principal: AuthPrincipal | None = None,
+    ) -> ScanResponse:
         try:
             normalize_github_repository_url(repository_url)
         except RepositoryUrlError as error:
@@ -161,10 +168,17 @@ class FakeScanService:
                     ]
                 },
             ) from error
-        self.create_calls.append(repository_url)
+        self.create_calls.append(
+            (repository_url, principal.user_id if principal is not None else None)
+        )
         return ScanResponse.model_validate(_scan())
 
-    async def get_scan(self, scan_id: UUID) -> ScanResponse:
+    async def get_scan(
+        self,
+        scan_id: UUID,
+        *,
+        principal: AuthPrincipal | None = None,
+    ) -> ScanResponse:
         self.get_calls.append(scan_id)
         if self.scan is None:
             raise ApiError(
@@ -182,6 +196,7 @@ class FakeScanService:
         canonical_skill_id: str | None,
         confidence: list[str] | None,
         claim_eligible: bool | None,
+        principal: AuthPrincipal | None = None,
     ) -> EvidencePageResponse:
         self.evidence_calls.append(
             {
@@ -205,7 +220,13 @@ class FakeScanService:
             }
         )
 
-    async def get_evidence(self, scan_id: UUID, evidence_id: UUID) -> EvidenceResponse:
+    async def get_evidence(
+        self,
+        scan_id: UUID,
+        evidence_id: UUID,
+        *,
+        principal: AuthPrincipal | None = None,
+    ) -> EvidenceResponse:
         self.exact_evidence_calls.append((scan_id, evidence_id))
         if self.evidence is None:
             raise ApiError(
@@ -301,7 +322,7 @@ def test_start_scan_accepts_url_and_returns_polling_headers(
     assert response.headers["x-request-id"]
     assert response.json()["status"] == "queued"
     assert response.json()["coverage"] is None
-    assert fake_scan_service.create_calls == ["https://github.com/OctoCat/Example.git"]
+    assert fake_scan_service.create_calls == [("https://github.com/OctoCat/Example.git", None)]
     assert fake_scan_coordinator.scheduled_scan_ids == [UUID(SCAN_ID)]
 
 
@@ -436,3 +457,60 @@ def test_invalid_scan_id_uses_validation_envelope(client: TestClient) -> None:
     assert response.status_code == 422
     assert response.json()["code"] == "VALIDATION_ERROR"
     assert response.json()["request_id"] == response.headers["x-request-id"]
+
+
+def test_scans_fail_closed_on_invalid_authorization_header_and_bind_valid_owner(
+    fake_scan_service: FakeScanService,
+    fake_scan_coordinator: FakeScanCoordinator,
+) -> None:
+    principal = AuthPrincipal(
+        user_id=UUID("11111111-1111-1111-1111-111111111111"),
+        email="alice@example.com",
+        role="user",
+        session_id=UUID("22222222-2222-2222-2222-222222222222"),
+        family_id=UUID("33333333-3333-3333-3333-333333333333"),
+    )
+
+    class StubAuthVerifier:
+        async def authenticate_access_token(self, token: str) -> AuthPrincipal:
+            if token == "valid-token":
+                return principal
+            raise ApiError(
+                status_code=401,
+                code="AUTH_INVALID_TOKEN",
+                message="The access token is invalid or expired.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+
+    application = create_app()
+    application.dependency_overrides[get_scan_service] = lambda: fake_scan_service
+    application.dependency_overrides[get_scan_coordinator] = lambda: fake_scan_coordinator
+    application.dependency_overrides[get_auth_verifier_service] = lambda: StubAuthVerifier()
+
+    with TestClient(application, raise_server_exceptions=False) as auth_client:
+        malformed = auth_client.get(
+            f"/api/v1/scans/{SCAN_ID}",
+            headers={"Authorization": "Basic dXNlcjpwYXNz"},
+        )
+        assert malformed.status_code == 401
+        assert malformed.json()["code"] == "AUTH_INVALID_TOKEN"
+        assert malformed.headers["www-authenticate"] == "Bearer"
+
+        invalid = auth_client.post(
+            "/api/v1/scans",
+            json={"repository_url": "https://github.com/OctoCat/Example"},
+            headers={"Authorization": "Bearer expired-token"},
+        )
+        assert invalid.status_code == 401
+        assert invalid.json()["code"] == "AUTH_INVALID_TOKEN"
+        assert fake_scan_service.create_calls == []
+
+        valid = auth_client.post(
+            "/api/v1/scans",
+            json={"repository_url": "https://github.com/OctoCat/Example"},
+            headers={"Authorization": "Bearer valid-token"},
+        )
+        assert valid.status_code == 202
+        assert fake_scan_service.create_calls == [
+            ("https://github.com/OctoCat/Example", principal.user_id)
+        ]

@@ -18,6 +18,7 @@ class ReportScanInput:
     coverage_state: str | None
     coverage_reasons: tuple[str, ...]
     taxonomy_version: str
+    owner_user_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,6 +36,7 @@ class ReportJobInput:
     confirmed_revision: int | None
     taxonomy_version: str
     skills: tuple[ReportJobSkillInput, ...]
+    owner_user_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,6 +123,7 @@ class ReportRecord:
     generated_claims: tuple[GeneratedClaimRecord, ...]
     warnings: tuple[str, ...]
     created_at: datetime
+    owner_user_id: UUID | None = None
 
 
 class ReportStore(Protocol):
@@ -128,7 +131,9 @@ class ReportStore(Protocol):
         self, *, scan_id: UUID, job_description_id: UUID
     ) -> ReportInputs: ...
 
-    async def save_report(self, report: ReportRecord) -> None: ...
+    async def save_report(
+        self, report: ReportRecord, *, actor_is_admin: bool = False
+    ) -> None: ...
 
     async def get_report(self, report_id: UUID) -> ReportRecord | None: ...
 

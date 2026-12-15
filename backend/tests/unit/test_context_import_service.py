@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 from datetime import UTC, datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -16,6 +16,7 @@ from app.context.mcp_source import (
     McpStdioSourceConfig,
 )
 from app.context.registry import ConfiguredContextSourceRegistry
+from app.domain.auth import AuthPrincipal
 from app.domain.context import (
     ContextDocument,
     ContextImportPurpose,
@@ -111,6 +112,7 @@ class FakeStore:
         taxonomy_version: str,
         skills: list[JobSkillInput],
         import_metadata: ContextImportMetadata | None = None,
+        owner_user_id: UUID | None = None,
     ) -> JobDescriptionRecord:
         self.job_text = text
         now = datetime.now(UTC)
@@ -126,6 +128,7 @@ class FakeStore:
             skills=[],
             created_at=now,
             updated_at=now,
+            owner_user_id=owner_user_id,
         )
 
     async def get_job_description(self, job_description_id):
@@ -139,6 +142,7 @@ class FakeStore:
         *,
         metadata: ContextImportMetadata,
         snippets: list[str],
+        owner_user_id: UUID | None = None,
     ) -> list[ResumeSnippetRecord]:
         self.resume_metadata = metadata
         self.snippets = snippets
@@ -169,6 +173,22 @@ def _service(*, enabled: bool = True) -> tuple[ContextImportService, FakeStore]:
         ),
     )
     return service, store
+
+
+OWNER_A = AuthPrincipal(
+    user_id=uuid4(),
+    email="alice@example.com",
+    role="user",
+    session_id=uuid4(),
+    family_id=uuid4(),
+)
+OWNER_B = AuthPrincipal(
+    user_id=uuid4(),
+    email="bob@example.com",
+    role="user",
+    session_id=uuid4(),
+    family_id=uuid4(),
+)
 
 
 def test_disabled_feature_exposes_no_source_inventory() -> None:
@@ -230,16 +250,19 @@ async def test_disabled_feature_never_launches_configured_subprocess(
             resource_uri="docs://approved/job",
             title=None,
             company=None,
+            principal=OWNER_A,
         )
     with pytest.raises(ApiError, match="disabled"):
         await service.preview_resume(
             source_id="approved",
             resource_uri="docs://approved/resume",
+            principal=OWNER_A,
         )
     with pytest.raises(ApiError, match="disabled"):
         await service.save_resume_snippets(
             preview_id=uuid4(),
             selections=[(1, 1)],
+            principal=OWNER_A,
         )
 
     assert launches == 0
@@ -254,6 +277,7 @@ async def test_imported_job_is_redacted_before_persistence() -> None:
         resource_uri="docs://approved/job",
         title=None,
         company=None,
+        principal=OWNER_A,
     )
 
     assert "[REDACTED:PASSWORD]" in response.text
@@ -276,6 +300,7 @@ async def test_imported_prompt_injection_remains_untrusted_unconfirmed_text() ->
         resource_uri="docs://approved/job",
         title=None,
         company=None,
+        principal=OWNER_A,
     )
 
     assert store.job_text == source.document_text
@@ -290,11 +315,13 @@ async def test_resume_persists_only_confirmed_line_snippets() -> None:
     preview = await service.preview_resume(
         source_id="approved",
         resource_uri="docs://approved/resume",
+        principal=OWNER_A,
     )
 
     saved = await service.save_resume_snippets(
         preview_id=preview.id,
         selections=[(1, 1)],
+        principal=OWNER_A,
     )
 
     assert len(saved) == 1
@@ -310,6 +337,7 @@ async def test_resume_persists_only_confirmed_line_snippets() -> None:
         await service.save_resume_snippets(
             preview_id=preview.id,
             selections=[(1, 1)],
+            principal=OWNER_A,
         )
     assert consumed.value.code == "RESUME_PREVIEW_EXPIRED"
 
@@ -320,16 +348,19 @@ async def test_resume_preview_can_be_persisted_only_once_under_concurrency() -> 
     preview = await service.preview_resume(
         source_id="approved",
         resource_uri="docs://approved/resume",
+        principal=OWNER_A,
     )
 
     results = await asyncio.gather(
         service.save_resume_snippets(
             preview_id=preview.id,
             selections=[(1, 1)],
+            principal=OWNER_A,
         ),
         service.save_resume_snippets(
             preview_id=preview.id,
             selections=[(1, 1)],
+            principal=OWNER_A,
         ),
         return_exceptions=True,
     )
@@ -364,6 +395,7 @@ async def test_secret_bearing_resource_uri_is_rejected_before_read() -> None:
             resource_uri=(
                 "docs://approved/ghp_1234567890abcdefghijklmnopqrstuvwxyz"
             ),
+            principal=OWNER_A,
         )
 
     assert error.value.code == "CONTEXT_RESOURCE_NOT_ALLOWED"
@@ -381,6 +413,7 @@ async def test_resume_only_resource_cannot_be_imported_as_a_job() -> None:
             resource_uri="docs://approved/resume",
             title=None,
             company=None,
+            principal=OWNER_A,
         )
 
     assert error.value.code == "CONTEXT_RESOURCE_NOT_ALLOWED"
@@ -394,15 +427,26 @@ async def test_complete_resume_selection_is_consumed_without_persistence() -> No
     preview = await service.preview_resume(
         source_id="approved",
         resource_uri="docs://approved/resume",
+        principal=OWNER_A,
     )
+
+    # Another user cannot consume or destroy the owner's one-shot preview.
+    with pytest.raises(ApiError) as non_owner_error:
+        await service.save_resume_snippets(
+            preview_id=preview.id,
+            selections=[(1, 1)],
+            principal=OWNER_B,
+        )
+    assert non_owner_error.value.code == "RESUME_PREVIEW_EXPIRED"
 
     with pytest.raises(ApiError) as error:
         await service.save_resume_snippets(
             preview_id=preview.id,
             selections=[(1, 1), (2, 2)],
+            principal=OWNER_A,
         )
 
     assert error.value.code == "VALIDATION_ERROR"
     assert "complete resume" in error.value.message
     assert store.snippets == []
-    assert await service.previews.get(preview.id) is None
+    assert await service.previews.get(preview.id, owner_user_id=OWNER_A.user_id) is None

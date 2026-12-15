@@ -35,9 +35,15 @@ class JobDescription(Base):
             "confirmed_revision IS NULL OR confirmed_revision = revision",
             name="confirmed_current_revision",
         ),
+        Index("ix_job_descriptions_owner_user_id", "owner_user_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    owner_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
     title: Mapped[str | None] = mapped_column(String(200), nullable=True)
     company: Mapped[str | None] = mapped_column(String(200), nullable=True)
     text: Mapped[str] = mapped_column(Text, nullable=False)
@@ -119,9 +125,15 @@ class ContextImport(Base):
             name="content_hash_sha256",
         ),
         Index("ix_context_imports_job_description_id", "job_description_id"),
+        Index("ix_context_imports_owner_user_id", "owner_user_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    owner_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
     kind: Mapped[str] = mapped_column(String(32), nullable=False)
     source_id: Mapped[str] = mapped_column(String(64), nullable=False)
     resource_uri: Mapped[str] = mapped_column(Text, nullable=False)

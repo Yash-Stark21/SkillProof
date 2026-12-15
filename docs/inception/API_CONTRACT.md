@@ -8,7 +8,7 @@ status: approved
 phase: inception
 owner: solo-developer
 created: 2026-07-15
-updated: 2026-07-26
+updated: 2026-12-16
 tags:
   - skillproof
   - inception
@@ -718,6 +718,25 @@ The local stdio MCP process is a protocol adapter, not an independent API or per
 | `get_evidence_item` | `GET /scans/{scan_id}/evidence/{evidence_id}` | Read-only exact provenance |
 
 Resources are `skillproof://contracts/evidence/0.1`, `skillproof://scans/{scan_id}`, and `skillproof://scans/{scan_id}/evidence/{evidence_id}`. Results contain schema-validated structured content plus compact text. The adapter accepts only a loopback API base URL, carries no database state, logs only to stderr, and suppresses upstream bodies and stack traces when translating errors.
+
+## 10. Authentication and owner-scoped authorization endpoints
+
+SkillProof supports local accounts with Argon2id password hashing, short-lived `HS256` JWT access tokens (`Authorization: Bearer <token>`), and PostgreSQL-backed rotating refresh sessions (`ADR-010`).
+
+- `/api/v1/health/*` remain public.
+- `/api/v1/scans*` accept optional bearer auth: unauthenticated requests create and read anonymous scans (`owner_user_id = NULL`), while authenticated requests bind created scans to the caller and restrict access to the owner or `admin`. Malformed, expired, or revoked `Authorization` headers fail closed with `401`.
+- `/api/v1/job-descriptions*`, `/api/v1/reports*`, and loopback-gated context-import endpoints require bearer auth (`401 AUTH_REQUIRED` when absent) and return `404 RESOURCE_NOT_FOUND` (or `404 RESUME_PREVIEW_EXPIRED`) on cross-owner access.
+
+| Endpoint | Summary |
+| --- | --- |
+| `POST /api/v1/auth/register` | Register a `'user'` account (`201 Created`, rate-limited, `Cache-Control: no-store`) |
+| `POST /api/v1/auth/login` | Authenticate credentials and issue access JWT + refresh token (`200 OK`, rate-limited, `Cache-Control: no-store`) |
+| `POST /api/v1/auth/refresh` | Atomically rotate a refresh token and issue a fresh token pair; revokes session family on replay (`200 OK`, `Cache-Control: no-store`) |
+| `POST /api/v1/auth/logout` | Revoke the current session family immediately (`204 No Content`, bearer auth required) |
+| `POST /api/v1/auth/logout-all` | Revoke all active sessions for the current user (`204 No Content`, bearer auth required) |
+| `GET /api/v1/auth/me` | Return current user and session identifier (`200 OK`, `Cache-Control: no-store`, bearer auth required) |
+| `GET /api/v1/auth/sessions` | List active non-expired sessions for the current user (`200 OK`, `Cache-Control: no-store`, bearer auth required) |
+| `DELETE /api/v1/auth/sessions/{session_id}` | Revoke one owned session family (`204 No Content`, `404` if not owned, bearer auth required) |
 
 ## Related notes
 

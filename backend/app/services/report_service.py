@@ -8,6 +8,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID, uuid4
 
 from app.api.errors import ApiError
+from app.domain.auth import AuthPrincipal
 from app.domain.policy import DETECTOR_SKILL_IDS_BY_VERSION
 from app.domain.reports import (
     GeneratedClaimRecord,
@@ -31,6 +32,7 @@ from app.schemas.report import (
     ReportResponse,
     SkillMatchResponse,
 )
+from app.services.authz import can_access_owned_resource, can_read_scan
 
 MATCHER_VERSION = "0.1.1"
 JOB_FIT_VERSION = "0.1"
@@ -53,15 +55,33 @@ class ReportService:
         self.store = store
 
     async def create_report(
-        self, *, scan_id: UUID, job_description_id: UUID
+        self,
+        *,
+        scan_id: UUID,
+        job_description_id: UUID,
+        principal: AuthPrincipal,
     ) -> ReportResponse:
         inputs = await self.store.load_inputs(
             scan_id=scan_id,
             job_description_id=job_description_id,
         )
-        report = build_report(inputs)
+        if (
+            inputs.scan is None
+            or inputs.job is None
+            or not can_read_scan(principal, inputs.scan.owner_user_id)
+            or not can_access_owned_resource(principal, inputs.job.owner_user_id)
+        ):
+            raise ApiError(
+                status_code=404,
+                code="RESOURCE_NOT_FOUND",
+                message="The requested scan or job description could not be found.",
+            )
+        report = build_report(inputs, owner_user_id=principal.user_id)
         try:
-            await self.store.save_report(report)
+            await self.store.save_report(
+                report,
+                actor_is_admin=(principal.role == "admin"),
+            )
         except ReportPreconditionChangedError as error:
             raise ApiError(
                 status_code=409,
@@ -70,9 +90,14 @@ class ReportService:
             ) from error
         return serialize_report(report)
 
-    async def get_report(self, report_id: UUID) -> ReportResponse:
+    async def get_report(
+        self,
+        report_id: UUID,
+        *,
+        principal: AuthPrincipal,
+    ) -> ReportResponse:
         report = await self.store.get_report(report_id)
-        if report is None:
+        if report is None or not can_access_owned_resource(principal, report.owner_user_id):
             raise ApiError(
                 status_code=404,
                 code="RESOURCE_NOT_FOUND",
@@ -81,7 +106,11 @@ class ReportService:
         return serialize_report(report)
 
 
-def build_report(inputs: ReportInputs) -> ReportRecord:
+def build_report(
+    inputs: ReportInputs,
+    *,
+    owner_user_id: UUID | None = None,
+) -> ReportRecord:
     scan = inputs.scan
     job = inputs.job
     if scan is None or job is None:
@@ -256,6 +285,7 @@ def build_report(inputs: ReportInputs) -> ReportRecord:
         generated_claims=tuple(claims),
         warnings=("PARTIAL_SCAN",) if scan.coverage_state == "partial" else (),
         created_at=datetime.now(UTC),
+        owner_user_id=owner_user_id,
     )
 
 

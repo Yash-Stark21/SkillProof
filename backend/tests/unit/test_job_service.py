@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from app.api.errors import ApiError
+from app.domain.auth import AuthPrincipal
 from app.domain.job_context import (
     ContextImportMetadata,
     JobDescriptionRecord,
@@ -18,6 +19,28 @@ from app.domain.job_context import (
 )
 from app.schemas.job import JobSkillReplaceInput
 from app.services.job_service import JobService
+
+OWNER_A = AuthPrincipal(
+    user_id=uuid4(),
+    email="alice@example.com",
+    role="user",
+    session_id=uuid4(),
+    family_id=uuid4(),
+)
+OWNER_B = AuthPrincipal(
+    user_id=uuid4(),
+    email="bob@example.com",
+    role="user",
+    session_id=uuid4(),
+    family_id=uuid4(),
+)
+ADMIN = AuthPrincipal(
+    user_id=uuid4(),
+    email="admin@example.com",
+    role="admin",
+    session_id=uuid4(),
+    family_id=uuid4(),
+)
 
 
 class FakeJobStore:
@@ -35,6 +58,7 @@ class FakeJobStore:
         taxonomy_version: str,
         skills: list[JobSkillInput],
         import_metadata: ContextImportMetadata | None = None,
+        owner_user_id: UUID | None = None,
     ) -> JobDescriptionRecord:
         now = datetime.now(UTC)
         self.import_metadata = import_metadata
@@ -60,6 +84,7 @@ class FakeJobStore:
             ],
             created_at=now,
             updated_at=now,
+            owner_user_id=owner_user_id,
         )
         return self.record
 
@@ -76,8 +101,14 @@ class FakeJobStore:
         job_description_id: UUID,
         expected_revision: int,
         skills: list[JobSkillInput],
+        owner_user_id: UUID | None = None,
+        is_admin: bool = False,
     ) -> JobDescriptionRecord | None:
         if self.record is None or self.record.id != job_description_id:
+            return None
+        if not is_admin and (
+            owner_user_id is None or self.record.owner_user_id != owner_user_id
+        ):
             return None
         if self.record.revision != expected_revision:
             raise JobRevisionConflictError
@@ -103,6 +134,7 @@ class FakeJobStore:
             ],
             created_at=self.record.created_at,
             updated_at=datetime.now(UTC),
+            owner_user_id=self.record.owner_user_id,
         )
         return self.record
 
@@ -111,6 +143,7 @@ class FakeJobStore:
         *,
         metadata: ContextImportMetadata,
         snippets: list[str],
+        owner_user_id: UUID | None = None,
     ) -> list[ResumeSnippetRecord]:
         raise AssertionError("not used")
 
@@ -125,8 +158,11 @@ async def test_create_job_description_parses_without_confirming() -> None:
             "We require Python and FastAPI experience building reliable services. "
             "React experience is preferred for occasional frontend work."
         ),
+        principal=OWNER_A,
     )
 
+    assert store.record is not None
+    assert store.record.owner_user_id == OWNER_A.user_id
     assert response.title == "Backend Engineer"
     assert response.skills_confirmed is False
     assert [
@@ -148,6 +184,7 @@ async def test_import_records_source_hash_without_changing_parser() -> None:
         title=None,
         company=None,
         text=text,
+        principal=OWNER_A,
         import_source_id="jobs",
         import_resource_uri="jobs://approved/123",
     )
@@ -165,6 +202,7 @@ async def test_replace_skills_confirms_a_taxonomy_valid_revision() -> None:
         title=None,
         company=None,
         text="Python is required for this role, with FastAPI experience highly valued.",
+        principal=OWNER_A,
     )
 
     corrected = await JobService(store).replace_skills(
@@ -177,6 +215,7 @@ async def test_replace_skills_confirms_a_taxonomy_valid_revision() -> None:
                 source_sentence="Python is required.",
             )
         ],
+        principal=OWNER_A,
     )
 
     assert corrected.revision == 2
@@ -200,6 +239,42 @@ async def test_replace_skills_rejects_unknown_taxonomy_value() -> None:
                     source_sentence=None,
                 )
             ],
+            principal=OWNER_A,
         )
 
     assert error.value.code == "VALIDATION_ERROR"
+
+
+@pytest.mark.asyncio
+async def test_job_description_enforces_owner_isolation_and_admin_access() -> None:
+    store = FakeJobStore()
+    service = JobService(store)
+    created = await service.create_job_description(
+        title="Backend",
+        company=None,
+        text="Python is required for this role, with FastAPI experience highly valued.",
+        principal=OWNER_A,
+    )
+
+    with pytest.raises(ApiError) as get_denied:
+        await service.get_job_description(created.id, principal=OWNER_B)
+    assert get_denied.value.status_code == 404
+
+    # Even with a stale expected_revision, non-owner sees 404 (not 409).
+    with pytest.raises(ApiError) as patch_denied:
+        await service.replace_skills(
+            job_description_id=created.id,
+            expected_revision=999,
+            skills=[
+                JobSkillReplaceInput(
+                    canonical_skill_id="python",
+                    requirement="required",
+                    source_sentence=None,
+                )
+            ],
+            principal=OWNER_B,
+        )
+    assert patch_denied.value.status_code == 404
+
+    admin_view = await service.get_job_description(created.id, principal=ADMIN)
+    assert admin_view.id == created.id

@@ -7,6 +7,7 @@ from collections.abc import Callable
 from uuid import UUID
 
 from app.api.errors import ApiError
+from app.domain.auth import AuthPrincipal
 from app.domain.context import (
     ContextImportPurpose,
     ContextSource,
@@ -87,6 +88,7 @@ class ContextImportService:
         resource_uri: str,
         title: str | None,
         company: str | None,
+        principal: AuthPrincipal,
     ) -> JobDescriptionResponse:
         resource_uri = self._resource_uri(resource_uri, from_source=False)
         text = await self._read_text(
@@ -98,6 +100,7 @@ class ContextImportService:
             title=title,
             company=company,
             text=text,
+            principal=principal,
             import_source_id=source_id,
             import_resource_uri=resource_uri,
         )
@@ -107,6 +110,7 @@ class ContextImportService:
         *,
         source_id: str,
         resource_uri: str,
+        principal: AuthPrincipal,
     ) -> ResumePreviewResponse:
         resource_uri = self._resource_uri(resource_uri, from_source=False)
         text = await self._read_text(
@@ -119,6 +123,7 @@ class ContextImportService:
                 source_id=source_id,
                 resource_uri=resource_uri,
                 sanitized_text=text,
+                owner_user_id=principal.user_id,
             )
         except ValueError as error:
             raise ApiError(
@@ -141,9 +146,14 @@ class ContextImportService:
         *,
         preview_id: UUID,
         selections: list[tuple[int, int]],
+        principal: AuthPrincipal,
     ) -> list[ResumeSnippetResponse]:
         self._require_enabled()
-        preview = await self.previews.consume(preview_id)
+        preview = await self.previews.consume(
+            preview_id,
+            owner_user_id=principal.user_id,
+            is_admin=(principal.role == "admin"),
+        )
         if preview is None:
             raise ApiError(
                 status_code=404,
@@ -167,6 +177,7 @@ class ContextImportService:
                 retrieved_at=preview.created_at,
             ),
             snippets=snippets,
+            owner_user_id=principal.user_id,
         )
         return [
             ResumeSnippetResponse(

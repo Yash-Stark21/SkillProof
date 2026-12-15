@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from app.api.errors import ApiError
+from app.domain.auth import AuthPrincipal
 from app.domain.job_context import (
     ContextImportMetadata,
     JobContextStore,
@@ -20,6 +21,7 @@ from app.schemas.job import (
     JobSkillReplaceInput,
     JobSkillResponse,
 )
+from app.services.authz import can_access_owned_resource
 from app.services.job_parser import PARSER_VERSION, parse_job_skills, taxonomy_display_name
 
 
@@ -33,6 +35,7 @@ class JobService:
         title: str | None,
         company: str | None,
         text: str,
+        principal: AuthPrincipal,
         import_source_id: str | None = None,
         import_resource_uri: str | None = None,
     ) -> JobDescriptionResponse:
@@ -64,14 +67,18 @@ class JobService:
                 for item in parsed
             ],
             import_metadata=metadata,
+            owner_user_id=principal.user_id,
         )
         return serialize_job_description(record)
 
     async def get_job_description(
-        self, job_description_id: UUID
+        self,
+        job_description_id: UUID,
+        *,
+        principal: AuthPrincipal,
     ) -> JobDescriptionResponse:
         record = await self.store.get_job_description(job_description_id)
-        if record is None:
+        if record is None or not can_access_owned_resource(principal, record.owner_user_id):
             raise ApiError(
                 status_code=404,
                 code="RESOURCE_NOT_FOUND",
@@ -85,6 +92,7 @@ class JobService:
         job_description_id: UUID,
         expected_revision: int,
         skills: list[JobSkillReplaceInput],
+        principal: AuthPrincipal,
     ) -> JobDescriptionResponse:
         seen: set[tuple[str, str]] = set()
         replacements: list[JobSkillInput] = []
@@ -123,6 +131,8 @@ class JobService:
                 job_description_id=job_description_id,
                 expected_revision=expected_revision,
                 skills=replacements,
+                owner_user_id=principal.user_id,
+                is_admin=(principal.role == "admin"),
             )
         except JobRevisionConflictError as error:
             raise ApiError(
@@ -130,7 +140,7 @@ class JobService:
                 code="RESOURCE_VERSION_CONFLICT",
                 message="The job description was changed by another request.",
             ) from error
-        if record is None:
+        if record is None or not can_access_owned_resource(principal, record.owner_user_id):
             raise ApiError(
                 status_code=404,
                 code="RESOURCE_NOT_FOUND",

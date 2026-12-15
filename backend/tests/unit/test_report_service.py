@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from app.api.errors import ApiError
+from app.domain.auth import AuthPrincipal
 from app.domain.reports import (
     ReportEvidenceInput,
     ReportInputs,
@@ -30,6 +31,27 @@ FASTAPI_SKILL_ID = UUID("d6bb8713-5841-42ae-88a8-606a9b20e60a")
 REACT_SKILL_ID = UUID("431aeabe-080e-4ae0-b9c0-7bde952bce92")
 FASTAPI_EVIDENCE_ID = UUID("4a47e339-b59b-4b4d-ad58-bfc56b4d47d2")
 PYTEST_EVIDENCE_ID = UUID("a9043ecf-c2e8-43f8-bfed-d1d714d6f948")
+OWNER_A = AuthPrincipal(
+    user_id=UUID("11111111-1111-1111-1111-111111111111"),
+    email="alice@example.com",
+    role="user",
+    session_id=uuid4(),
+    family_id=uuid4(),
+)
+OWNER_B = AuthPrincipal(
+    user_id=UUID("22222222-2222-2222-2222-222222222222"),
+    email="bob@example.com",
+    role="user",
+    session_id=uuid4(),
+    family_id=uuid4(),
+)
+ADMIN = AuthPrincipal(
+    user_id=UUID("33333333-3333-3333-3333-333333333333"),
+    email="admin@example.com",
+    role="admin",
+    session_id=uuid4(),
+    family_id=uuid4(),
+)
 
 
 class FakeReportStore:
@@ -44,7 +66,9 @@ class FakeReportStore:
         assert job_description_id == JOB_ID
         return self.inputs
 
-    async def save_report(self, report: ReportRecord) -> None:
+    async def save_report(
+        self, report: ReportRecord, *, actor_is_admin: bool = False
+    ) -> None:
         self.saved = report
 
     async def get_report(self, report_id: UUID) -> ReportRecord | None:
@@ -53,7 +77,12 @@ class FakeReportStore:
         return None
 
 
-def _inputs(*, coverage: str = "complete") -> ReportInputs:
+def _inputs(
+    *,
+    coverage: str = "complete",
+    scan_owner_id: UUID | None = None,
+    job_owner_id: UUID | None = OWNER_A.user_id,
+) -> ReportInputs:
     return ReportInputs(
         scan=ReportScanInput(
             id=SCAN_ID,
@@ -66,12 +95,14 @@ def _inputs(*, coverage: str = "complete") -> ReportInputs:
             if coverage == "complete"
             else ("file_count_limit_reached",),
             taxonomy_version="0.1.0",
+            owner_user_id=scan_owner_id,
         ),
         job=ReportJobInput(
             id=JOB_ID,
             revision=2,
             confirmed_revision=2,
             taxonomy_version="0.1.0",
+            owner_user_id=job_owner_id,
             skills=(
                 ReportJobSkillInput(
                     id=FASTAPI_SKILL_ID,
@@ -116,6 +147,7 @@ async def test_report_matches_only_qualifying_exact_evidence() -> None:
     response = await ReportService(store).create_report(
         scan_id=SCAN_ID,
         job_description_id=JOB_ID,
+        principal=OWNER_A,
     )
 
     assert response.job_fit.score == 80.0
@@ -140,6 +172,40 @@ async def test_report_matches_only_qualifying_exact_evidence() -> None:
     assert len(response.generated_claims) == 1
     assert response.generated_claims[0].evidence_ids == [FASTAPI_EVIDENCE_ID]
     assert store.saved is not None
+    assert store.saved.owner_user_id == OWNER_A.user_id
+
+
+@pytest.mark.asyncio
+async def test_report_service_enforces_owner_isolation_before_readiness_oracles() -> None:
+    inputs = _inputs(scan_owner_id=OWNER_A.user_id, job_owner_id=OWNER_A.user_id)
+    assert inputs.scan is not None
+    unready_inputs = replace(
+        inputs,
+        scan=replace(inputs.scan, status="running"),
+    )
+    service = ReportService(FakeReportStore(unready_inputs))
+
+    # Bob probing Alice's unready scan/job sees 404, not 409 SCAN_NOT_COMPLETE.
+    with pytest.raises(ApiError) as denied:
+        await service.create_report(
+            scan_id=SCAN_ID,
+            job_description_id=JOB_ID,
+            principal=OWNER_B,
+        )
+    assert denied.value.status_code == 404
+
+    ready_service = ReportService(FakeReportStore(_inputs()))
+    created = await ready_service.create_report(
+        scan_id=SCAN_ID,
+        job_description_id=JOB_ID,
+        principal=OWNER_A,
+    )
+    with pytest.raises(ApiError) as get_denied:
+        await ready_service.get_report(created.id, principal=OWNER_B)
+    assert get_denied.value.status_code == 404
+
+    admin_view = await ready_service.get_report(created.id, principal=ADMIN)
+    assert admin_view.id == created.id
 
 
 def test_partial_coverage_never_turns_absence_into_missing() -> None:

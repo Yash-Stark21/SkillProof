@@ -153,6 +153,7 @@ class Scan(Base):
             name="lifecycle_consistent",
         ),
         Index("ix_scans_repository_id", "repository_id"),
+        Index("ix_scans_owner_user_id", "owner_user_id"),
         Index(
             "ix_scans_completed_result_lookup",
             "repository_id",
@@ -177,6 +178,11 @@ class Scan(Base):
         UUID(as_uuid=True),
         ForeignKey("repositories.id", ondelete="RESTRICT"),
         nullable=False,
+    )
+    owner_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=True,
     )
     repository_snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     status: Mapped[str] = mapped_column(

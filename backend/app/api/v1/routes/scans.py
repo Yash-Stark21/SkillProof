@@ -7,7 +7,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response, status
 
+from app.api.auth import get_optional_principal
 from app.api.dependencies import get_scan_coordinator, get_scan_service
+from app.domain.auth import AuthPrincipal
 from app.schemas.scan import (
     EvidencePageResponse,
     EvidenceResponse,
@@ -27,8 +29,9 @@ async def create_scan(
     background_tasks: BackgroundTasks,
     service: Annotated[ScanService, Depends(get_scan_service)],
     coordinator: Annotated[ScanCoordinator, Depends(get_scan_coordinator)],
+    principal: Annotated[AuthPrincipal | None, Depends(get_optional_principal)],
 ) -> ScanResponse:
-    scan = await service.create_scan(payload.repository_url)
+    scan = await service.create_scan(payload.repository_url, principal=principal)
     response.headers["Location"] = f"/api/v1/scans/{scan.id}"
     response.headers["Retry-After"] = "2"
     coordinator.schedule(background_tasks, scan.id)
@@ -40,8 +43,9 @@ async def get_scan(
     scan_id: UUID,
     response: Response,
     service: Annotated[ScanService, Depends(get_scan_service)],
+    principal: Annotated[AuthPrincipal | None, Depends(get_optional_principal)],
 ) -> ScanResponse:
-    scan = await service.get_scan(scan_id)
+    scan = await service.get_scan(scan_id, principal=principal)
     if scan.status in {"queued", "running"}:
         response.headers["Retry-After"] = "2"
     return scan
@@ -51,6 +55,7 @@ async def get_scan(
 async def list_scan_evidence(
     scan_id: UUID,
     service: Annotated[ScanService, Depends(get_scan_service)],
+    principal: Annotated[AuthPrincipal | None, Depends(get_optional_principal)],
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     cursor: Annotated[str | None, Query(max_length=4096)] = None,
     canonical_skill_id: Annotated[
@@ -67,6 +72,7 @@ async def list_scan_evidence(
         canonical_skill_id=canonical_skill_id,
         confidence=confidence or [],
         claim_eligible=claim_eligible,
+        principal=principal,
     )
 
 
@@ -75,5 +81,6 @@ async def get_scan_evidence(
     scan_id: UUID,
     evidence_id: UUID,
     service: Annotated[ScanService, Depends(get_scan_service)],
+    principal: Annotated[AuthPrincipal | None, Depends(get_optional_principal)],
 ) -> EvidenceResponse:
-    return await service.get_evidence(scan_id, evidence_id)
+    return await service.get_evidence(scan_id, evidence_id, principal=principal)

@@ -95,6 +95,18 @@ def _retry_after_seconds(value: str | None) -> int | None:
     return seconds
 
 
+def _validate_api_token(value: str | None) -> str | None:
+    if value is None:
+        return None
+    if (
+        not value
+        or not value.strip()
+        or any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in value)
+    ):
+        raise ValueError("SKILLPROOF_API_TOKEN must be a non-empty token without whitespace.")
+    return value
+
+
 class SkillProofApiClient:
     """Stateless HTTP adapter with a fixed set of SkillProof API operations."""
 
@@ -102,6 +114,7 @@ class SkillProofApiClient:
         self,
         *,
         base_url: str | None = None,
+        api_token: str | None = None,
         timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
@@ -113,11 +126,19 @@ class SkillProofApiClient:
             else os.environ.get("SKILLPROOF_API_BASE_URL", DEFAULT_API_BASE_URL)
         )
         self.base_url = validate_loopback_api_base_url(configured_url)
+        raw_token = (
+            api_token
+            if api_token is not None
+            else (os.environ.get("SKILLPROOF_API_TOKEN") or None)
+        )
+        self._api_token = _validate_api_token(raw_token)
         self.timeout_seconds = timeout_seconds
         self.transport = transport
 
     async def check_health(self) -> ApiResult[HealthResponse]:
-        return await self._request_model("GET", "health/ready", HealthResponse)
+        return await self._request_model(
+            "GET", "health/ready", HealthResponse, include_auth=False
+        )
 
     async def create_scan(self, repository_url: str) -> ApiResult[ScanResponse]:
         return await self._request_model(
@@ -172,8 +193,15 @@ class SkillProofApiClient:
         *,
         params: list[tuple[str, QueryValue]] | None = None,
         json: dict[str, Any] | None = None,
+        include_auth: bool = True,
     ) -> ApiResult[_ModelT]:
         outbound_request_id = f"mcp_{uuid4().hex}"
+        headers = {
+            "Accept": "application/json",
+            "X-Request-ID": outbound_request_id,
+        }
+        if include_auth and self._api_token is not None:
+            headers["Authorization"] = f"Bearer {self._api_token}"
         try:
             async with httpx.AsyncClient(
                 base_url=self.base_url,
@@ -181,10 +209,7 @@ class SkillProofApiClient:
                 follow_redirects=False,
                 trust_env=False,
                 transport=self.transport,
-                headers={
-                    "Accept": "application/json",
-                    "X-Request-ID": outbound_request_id,
-                },
+                headers=headers,
             ) as client:
                 response = await client.request(
                     method,
@@ -244,6 +269,10 @@ class SkillProofApiClient:
 def _safe_http_error(status_code: int) -> tuple[str, str]:
     if status_code == 400:
         return "INVALID_REQUEST", "SkillProof rejected the request."
+    if status_code == 401:
+        return "AUTH_REQUIRED", "SkillProof requires valid authentication for this operation."
+    if status_code == 403:
+        return "FORBIDDEN", "SkillProof denied access to this operation."
     if status_code == 404:
         return "RESOURCE_NOT_FOUND", "The requested SkillProof resource was not found."
     if status_code == 409:

@@ -241,3 +241,60 @@ async def test_invalid_success_payload_becomes_a_safe_protocol_error() -> None:
     assert raised.value.code == "BACKEND_PROTOCOL_ERROR"
     assert raised.value.request_id == "req_invalid"
     assert "do-not-echo" not in str(raised.value)
+
+
+@pytest.mark.asyncio
+async def test_optional_api_token_is_sent_on_scans_and_omitted_on_health(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SKILLPROOF_API_TOKEN", "jwt-token-value")
+    seen_headers: list[tuple[str, str | None]] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        seen_headers.append((request.url.path, request.headers.get("authorization")))
+        if request.url.path.endswith("health/ready"):
+            return httpx.Response(200, json={"status": "ready", "checks": {"database": "ok"}})
+        return httpx.Response(202, json=_scan())
+
+    client = SkillProofApiClient(transport=httpx.MockTransport(handler))
+    await client.check_health()
+    await client.create_scan("https://github.com/octocat/example")
+
+    assert seen_headers == [
+        ("/api/v1/health/ready", None),
+        ("/api/v1/scans", "Bearer jwt-token-value"),
+    ]
+
+
+@pytest.mark.parametrize("bad_token", ["", "   ", "tok\r\nInjected: yes", "tok with space"])
+def test_api_token_rejects_whitespace_and_control_characters(bad_token: str) -> None:
+    with pytest.raises(ValueError, match="SKILLPROOF_API_TOKEN"):
+        SkillProofApiClient(api_token=bad_token)
+
+
+@pytest.mark.parametrize(
+    ("status_code", "expected_code"),
+    [(401, "AUTH_REQUIRED"), (403, "FORBIDDEN")],
+)
+@pytest.mark.asyncio
+async def test_auth_errors_translate_safely_without_leaking_token_or_body(
+    status_code: int,
+    expected_code: str,
+) -> None:
+    async def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            status_code,
+            json={"message": "internal detail token=secret-value"},
+        )
+
+    client = SkillProofApiClient(
+        api_token="secret-value",
+        transport=httpx.MockTransport(handler),
+    )
+
+    with pytest.raises(SkillProofApiError) as raised:
+        await client.get_scan(SCAN_ID)
+
+    assert raised.value.code == expected_code
+    assert "secret-value" not in str(raised.value)
+    assert "internal detail" not in str(raised.value)

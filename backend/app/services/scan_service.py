@@ -7,6 +7,7 @@ from copy import deepcopy
 from uuid import UUID
 
 from app.api.errors import ApiError
+from app.domain.auth import AuthPrincipal
 from app.domain.policy import (
     DETECTOR_VERSION,
     EMPTY_SCAN_OBSERVATIONS,
@@ -29,6 +30,7 @@ from app.schemas.scan import (
     ScanErrorResponse,
     ScanResponse,
 )
+from app.services.authz import can_read_scan
 from app.services.repository_url import RepositoryUrlError, normalize_github_repository_url
 
 
@@ -36,7 +38,12 @@ class ScanService:
     def __init__(self, store: ScanStore) -> None:
         self.store = store
 
-    async def create_scan(self, repository_url: str) -> ScanResponse:
+    async def create_scan(
+        self,
+        repository_url: str,
+        *,
+        principal: AuthPrincipal | None = None,
+    ) -> ScanResponse:
         try:
             normalized = normalize_github_repository_url(repository_url)
         except RepositoryUrlError as error:
@@ -68,13 +75,19 @@ class ScanService:
                 scan_policy_version=SCAN_POLICY_VERSION,
                 scan_policy_snapshot=deepcopy(SCAN_POLICY_LIMITS),
                 scan_policy_observations=deepcopy(EMPTY_SCAN_OBSERVATIONS),
+                owner_user_id=principal.user_id if principal is not None else None,
             ),
         )
         return serialize_scan(scan)
 
-    async def get_scan(self, scan_id: UUID) -> ScanResponse:
+    async def get_scan(
+        self,
+        scan_id: UUID,
+        *,
+        principal: AuthPrincipal | None = None,
+    ) -> ScanResponse:
         scan = await self.store.get_scan(scan_id)
-        if scan is None:
+        if scan is None or not can_read_scan(principal, scan.owner_user_id):
             raise ApiError(
                 status_code=404,
                 code="RESOURCE_NOT_FOUND",
@@ -91,8 +104,9 @@ class ScanService:
         canonical_skill_id: str | None,
         confidence: Sequence[str],
         claim_eligible: bool | None,
+        principal: AuthPrincipal | None = None,
     ) -> EvidencePageResponse:
-        scan = await self._get_completed_scan(scan_id)
+        scan = await self._get_completed_scan(scan_id, principal=principal)
 
         try:
             page = await self.store.list_evidence(
@@ -129,8 +143,14 @@ class ScanService:
             scan=EvidenceScanSummary(id=scan.id, status=scan.status, coverage=coverage),
         )
 
-    async def get_evidence(self, scan_id: UUID, evidence_id: UUID) -> EvidenceResponse:
-        scan = await self._get_completed_scan(scan_id)
+    async def get_evidence(
+        self,
+        scan_id: UUID,
+        evidence_id: UUID,
+        *,
+        principal: AuthPrincipal | None = None,
+    ) -> EvidenceResponse:
+        scan = await self._get_completed_scan(scan_id, principal=principal)
         evidence = await self.store.get_evidence(
             scan_id=scan.id,
             evidence_id=evidence_id,
@@ -143,9 +163,14 @@ class ScanService:
             )
         return serialize_evidence(scan, evidence)
 
-    async def _get_completed_scan(self, scan_id: UUID) -> ScanRecord:
+    async def _get_completed_scan(
+        self,
+        scan_id: UUID,
+        *,
+        principal: AuthPrincipal | None = None,
+    ) -> ScanRecord:
         scan = await self.store.get_scan(scan_id)
-        if scan is None:
+        if scan is None or not can_read_scan(principal, scan.owner_user_id):
             raise ApiError(
                 status_code=404,
                 code="RESOURCE_NOT_FOUND",

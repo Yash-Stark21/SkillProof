@@ -34,9 +34,11 @@ class SqlAlchemyJobContextStore(JobContextStore):
         taxonomy_version: str,
         skills: list[JobSkillInput],
         import_metadata: ContextImportMetadata | None = None,
+        owner_user_id: UUID | None = None,
     ) -> JobDescriptionRecord:
         async with self.session.begin():
             job = JobDescription(
+                owner_user_id=owner_user_id,
                 title=title,
                 company=company,
                 text=text,
@@ -52,6 +54,7 @@ class SqlAlchemyJobContextStore(JobContextStore):
             if import_metadata is not None:
                 self.session.add(
                     ContextImport(
+                        owner_user_id=owner_user_id,
                         kind="job_description",
                         source_id=import_metadata.source_id,
                         resource_uri=import_metadata.resource_uri,
@@ -79,6 +82,8 @@ class SqlAlchemyJobContextStore(JobContextStore):
         job_description_id: UUID,
         expected_revision: int,
         skills: list[JobSkillInput],
+        owner_user_id: UUID | None = None,
+        is_admin: bool = False,
     ) -> JobDescriptionRecord | None:
         async with self.session.begin():
             statement = (
@@ -88,6 +93,8 @@ class SqlAlchemyJobContextStore(JobContextStore):
             )
             job = (await self.session.execute(statement)).scalar_one_or_none()
             if job is None:
+                return None
+            if not is_admin and (owner_user_id is None or job.owner_user_id != owner_user_id):
                 return None
             if job.revision != expected_revision:
                 raise JobRevisionConflictError
@@ -103,9 +110,11 @@ class SqlAlchemyJobContextStore(JobContextStore):
         *,
         metadata: ContextImportMetadata,
         snippets: list[str],
+        owner_user_id: UUID | None = None,
     ) -> list[ResumeSnippetRecord]:
         async with self.session.begin():
             imported = ContextImport(
+                owner_user_id=owner_user_id,
                 kind="resume",
                 source_id=metadata.source_id,
                 resource_uri=metadata.resource_uri,
@@ -195,4 +204,5 @@ def _job_record(
         ],
         created_at=job.created_at,
         updated_at=job.updated_at,
+        owner_user_id=job.owner_user_id,
     )
