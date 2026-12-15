@@ -6,10 +6,9 @@ import base64
 import json
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Select, and_, select, tuple_
+from sqlalchemy import and_, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.dml import ReturningInsert
@@ -179,7 +178,7 @@ class SqlAlchemyScanRepository:
             EvidenceItem.rule_id,
             EvidenceItem.end_line,
         )
-        statement: Select[Any] = (
+        statement = (
             select(EvidenceItem, RepoFile)
             .join(RepoFile, EvidenceItem.repo_file_id == RepoFile.id)
             .where(EvidenceItem.scan_id == scan_id)
