@@ -16,6 +16,7 @@ PROJECT_ROOT = BACKEND_ROOT.parent
 GOLDEN_MANIFEST = (
     PROJECT_ROOT / "tests" / "fixtures" / "golden" / "positive_fastapi" / "manifest.json"
 )
+TEST_ONLY_JWT_SECRET = "playwright-e2e-test-only-jwt-secret-32-bytes-min"
 
 # Permit the guarded launcher to work from either the repository root or backend
 # directory without changing how the application itself is packaged.
@@ -51,10 +52,28 @@ def _migrate(database_url: str) -> None:
     command.upgrade(alembic, "head")
 
 
+def _ensure_test_auth_secret() -> str:
+    if os.getenv("SKILLPROOF_PLAYWRIGHT_E2E_TEST") != "1":
+        raise RuntimeError(
+            "Set SKILLPROOF_PLAYWRIGHT_E2E_TEST=1 to enable the test-only launcher."
+        )
+
+    from app.core.config import Settings, get_settings
+    from app.services.auth_crypto import MIN_JWT_SECRET_BYTES
+
+    secret = Settings().auth_jwt_secret
+    if len(secret.encode("utf-8")) < MIN_JWT_SECRET_BYTES:
+        secret = TEST_ONLY_JWT_SECRET
+        os.environ["AUTH_JWT_SECRET"] = secret
+        get_settings.cache_clear()
+    return secret
+
+
 def _build_application(database_url: str) -> FastAPI:
     # The database module constructs its engine at import time, so set the
     # isolated URL before importing any application dependency wiring.
     os.environ["DATABASE_URL"] = database_url
+    _ensure_test_auth_secret()
 
     from golden_github_test import build_golden_github_transport
 

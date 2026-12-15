@@ -8,11 +8,17 @@ from pathlib import Path
 import httpx
 import pytest
 
+from app.core.config import get_settings
 from app.domain.policy import SCAN_POLICY_LIMITS
 from app.integrations.github import GitHubGateway
+from app.services.auth_crypto import MIN_JWT_SECRET_BYTES
 from app.services.repository_ingestion import RepositoryIngestionService
 from scripts.golden_github_test import build_golden_github_transport
-from scripts.run_playwright_e2e_test import _isolated_database_url
+from scripts.run_playwright_e2e_test import (
+    TEST_ONLY_JWT_SECRET,
+    _ensure_test_auth_secret,
+    _isolated_database_url,
+)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 GOLDEN_MANIFEST = (
@@ -157,3 +163,62 @@ def test_e2e_launcher_rejects_non_test_database(
 
     with pytest.raises(RuntimeError, match="ending in '_test'"):
         _isolated_database_url()
+
+
+def test_windows_ci_configures_e2e_auth_jwt_secret() -> None:
+    workflow = CI_WORKFLOW.read_text(encoding="utf-8")
+    _, start_sep, tail = workflow.partition("  windows-playwright-e2e:\n")
+    assert start_sep
+    e2e_job, end_sep, _ = tail.partition("  windows-mcp-stdio:\n")
+    assert end_sep
+
+    secret_line = next(
+        (
+            line.strip()
+            for line in e2e_job.splitlines()
+            if line.strip().startswith("AUTH_JWT_SECRET:")
+        ),
+        None,
+    )
+    assert secret_line is not None
+    secret = secret_line.split(":", 1)[1].strip().strip("\"'")
+    assert len(secret.encode("utf-8")) >= MIN_JWT_SECRET_BYTES
+
+
+def test_e2e_launcher_auth_secret_requires_explicit_marker(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("SKILLPROOF_PLAYWRIGHT_E2E_TEST", raising=False)
+
+    with pytest.raises(RuntimeError, match="SKILLPROOF_PLAYWRIGHT_E2E_TEST=1"):
+        _ensure_test_auth_secret()
+
+
+def test_e2e_launcher_sets_fallback_auth_secret_when_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SKILLPROOF_PLAYWRIGHT_E2E_TEST", "1")
+    monkeypatch.setenv("AUTH_JWT_SECRET", "")
+    get_settings.cache_clear()
+    try:
+        secret = _ensure_test_auth_secret()
+        assert secret == TEST_ONLY_JWT_SECRET
+        assert len(secret.encode("utf-8")) >= MIN_JWT_SECRET_BYTES
+        assert get_settings().auth_jwt_secret == TEST_ONLY_JWT_SECRET
+    finally:
+        get_settings.cache_clear()
+
+
+def test_e2e_launcher_preserves_valid_configured_auth_secret(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    configured = "custom-e2e-jwt-secret-with-at-least-32-bytes"
+    monkeypatch.setenv("SKILLPROOF_PLAYWRIGHT_E2E_TEST", "1")
+    monkeypatch.setenv("AUTH_JWT_SECRET", configured)
+    get_settings.cache_clear()
+    try:
+        secret = _ensure_test_auth_secret()
+        assert secret == configured
+        assert get_settings().auth_jwt_secret == configured
+    finally:
+        get_settings.cache_clear()
