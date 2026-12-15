@@ -34,3 +34,10 @@ docs/.trash/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Local archive (interview prep, personal resumes, legacy notes, scratch files)
+extras/
+
+# Local YouTube walkthrough scripts
+docs/guides/SkillProof 1-Hour YouTube Walkthrough Script.md
+docs/guides/youtube-script/

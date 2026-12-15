@@ -214,8 +214,7 @@ The full discovery suite runs 31 tests. Thirty pass; the remaining pre-existing 
 
 Today's stack change was propagated through:
 
-- `README.md` and `Implementation.md`;
-- the root Phase 1 plan;
+- `README.md`;
 - [[inception/PRODUCT_CHARTER]];
 - [[inception/ARCHITECTURE]];
 - [[inception/BACKLOG]];

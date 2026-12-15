@@ -40,7 +40,7 @@ This directory is the implementation source of truth for SkillProof v1. Start wi
 
 Related sources:
 
-- The approved execution plan remains at project-root path `PHASE_1_INCEPTION_PLAN.md`; its completed outcome is recorded in this vault's Phase 1 exit report.
+- The completed Phase 1 outcome and Sprint 1 handoff are recorded in [PHASE_1_EXIT_REPORT.md](PHASE_1_EXIT_REPORT.md).
 - Architecture decisions, including the Vue/JavaScript client, constrained MCP adapter, and context-import privacy decisions, are indexed under [`docs/adr`](../adr/README.md).
 - The machine-readable schema remains at project-root path `schemas/evidence-contract-v0.1.schema.json`; its human-readable contract is indexed above.
 - Golden inputs are under `tests/fixtures/golden`.

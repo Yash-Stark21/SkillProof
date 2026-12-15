@@ -6,6 +6,7 @@ import logging
 import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
@@ -21,6 +22,36 @@ from app.services.scan_coordinator import reconcile_abandoned_scans
 
 logger = logging.getLogger(__name__)
 _REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
+_OPENAPI_TAGS: list[dict[str, Any]] = [
+    {
+        "name": "health",
+        "description": "Process liveness and PostgreSQL readiness checks.",
+    },
+    {
+        "name": "scans",
+        "description": (
+            "Commit-pinned public GitHub repository scans and paginated evidence ledgers."
+        ),
+    },
+    {
+        "name": "job-descriptions",
+        "description": (
+            "Deterministic job-requirement parsing and optimistic revision confirmation."
+        ),
+    },
+    {
+        "name": "reports",
+        "description": (
+            "Evidence-backed Job Fit and Portfolio Quality comparison reports."
+        ),
+    },
+    {
+        "name": "context-imports",
+        "description": (
+            "Feature-gated, loopback-only local MCP context imports (disabled by default)."
+        ),
+    },
+]
 
 
 def create_app() -> FastAPI:
@@ -39,7 +70,14 @@ def create_app() -> FastAPI:
 
     application = FastAPI(
         title="SkillProof API",
+        summary="Evidence-first GitHub repository verification and job-matching API.",
+        description=(
+            "Turns public GitHub repositories into commit-pinned, redacted evidence ledgers "
+            "without executing repository code (`No evidence, no claim`), and computes "
+            "independent Job Fit and Portfolio Quality reports against confirmed requirements."
+        ),
         version="0.1.0",
+        openapi_tags=_OPENAPI_TAGS,
         lifespan=lifespan,
     )
     install_exception_handlers(application)

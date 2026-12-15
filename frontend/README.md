@@ -1,6 +1,6 @@
 # SkillProof frontend
 
-Vue 3 + Vite implementation of the Sprint 1 repository-to-evidence journey. The application uses plain JavaScript, native `fetch`, and the Composition API. It intentionally does not calculate scores, coverage meaning, or claim eligibility in the browser; those values come from the API.
+Vue 3 + Vite implementation of the SkillProof repository-to-evidence journey. The application uses plain JavaScript, native `fetch`, and the Composition API. It intentionally does not calculate scores, coverage meaning, or claim eligibility in the browser; those values come from the API.
 
 ## Run locally
 

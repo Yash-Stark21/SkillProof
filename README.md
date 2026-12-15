@@ -572,11 +572,13 @@ SkillProof/
 │   ├── app/
 │   │   ├── api/             # FastAPI routes, dependencies, and safe errors
 │   │   ├── context/         # Restricted MCP resource clients
+│   │   ├── core/            # Runtime settings and Windows event-loop factory
 │   │   ├── db/              # SQLAlchemy models and persistence adapters
 │   │   ├── detectors/       # Deterministic evidence rules
 │   │   ├── domain/          # Policies, records, and service ports
 │   │   ├── integrations/    # Strict GitHub REST gateway
 │   │   ├── mcp/             # Codex-facing stdio adapter
+│   │   ├── schemas/         # Pydantic request and response contracts
 │   │   └── services/        # Scan, evidence, job, report, and context use cases
 │   ├── migrations/          # Alembic history
 │   ├── scripts/             # Setup, acceptance, and smoke helpers

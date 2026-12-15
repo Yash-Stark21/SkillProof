@@ -84,7 +84,7 @@ Complete this checklist before making the repository public:
 
 - [ ] The product description and MVP boundary are accurate.
 - [ ] The root README renders correctly and contains no private information.
-- [ ] The legacy top-level concept files (`SkillProof*.md*` and `Implementation.md`) are acceptable for public viewing.
+- [ ] Only intentional repository files are present at the project root (no scratch notes, local resumes, or temporary outputs).
 - [ ] `.env`, access tokens, passwords, private keys, personal data, and private-repository content are absent from the files to be committed.
 - [ ] Any `.env.example` values are placeholders only.
 - [ ] Obsidian attachments contain no private or secret material.
